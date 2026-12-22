@@ -1,0 +1,37 @@
+{% from "partials/_icons.html" import icon %}
+{% set theme_slug = theme_slug|default('mist') %}
+<div class="screen library theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
+  <div class="screen-bg"></div>
+  <div class="screen-scroll">
+    {% include "partials/_statusbar.html" %}
+
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">我的音乐</p>
+        <h1 class="large-title">资料库</h1>
+      </div>
+      <span class="soft-pill">{{ tracks|length }} 首 · 本地</span>
+    </header>
+
+    <div class="segmented lib-seg"><span class="seg active">歌曲</span><span class="seg">专辑</span><span class="seg">艺人</span></div>
+
+    <div class="lib-section">全部歌曲</div>
+    <div class="list-card lib-list">
+      {% for t in tracks %}
+      <a class="track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+        <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
+        <div class="track-main">
+          <div class="track-title">{{ t.title }}</div>
+          <div class="track-sub">{{ t.artist }} · {{ t.genre }} · {{ t.bpm }} BPM</div>
+        </div>
+        <span class="track-dur">{{ t.duration_sec|mmss }}</span>
+        <span class="play-dot">{{ icon('play', 13) }}</span>
+      </a>
+      {% endfor %}
+    </div>
+
+    <p class="lib-foot">示例曲目与封面由程序生成，仅用于课程演示；把 mp3 / flac 放入 <b>data/music</b> 并运行 <b>scripts/seed_demo.py</b> 可接入自己的曲库（读取 ID3 标签与内嵌封面）。</p>
+  </div>
+  {% include "partials/_miniplayer.html" %}
+  {% set active = 'library' %}{% include "partials/_tabbar.html" %}
+</div>

@@ -1,0 +1,80 @@
+{% from "partials/_icons.html" import icon %}
+{% set theme_slug = theme_slug|default('violet') %}
+<div class="screen report theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
+  <div class="screen-bg"></div>
+  <div class="screen-scroll report-scroll">
+    {% include "partials/_statusbar.html" %}
+
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">听歌报告</p>
+        <h1 class="large-title">本周回顾</h1>
+      </div>
+      <span class="date-pill">{{ r.period_label }}</span>
+    </header>
+
+    <section class="hero-card">
+      <div class="hero-top">
+        <span class="hero-label">本周聆听</span>
+        {% if r.delta_pct is not none %}
+        <span class="delta">↑ {{ r.delta_pct }}% <small>较上周</small></span>
+        {% endif %}
+      </div>
+      <div class="hero-num">{{ r.total_text }}</div>
+      <div class="hero-foot">
+        <span>播放 {{ r.play_count }} 次</span>
+        <span>日均 {{ (r.total_min / 7)|round(0)|int }} 分钟</span>
+        <span>{{ r.peak.label }}最高 {{ r.peak.minutes }} 分钟</span>
+      </div>
+    </section>
+
+    <div class="segmented"><span class="seg active">周</span><span class="seg">月</span><span class="seg">年</span></div>
+
+    <section class="card chart-card">
+      <div class="card-head"><h3>每日聆听</h3><span class="unit">分钟</span></div>
+      <div class="bars">
+        {% for d in r.daily %}
+        <div class="bar-col {{ 'peak' if loop.index0 == r.peak_idx else '' }}">
+          <span class="bar-val">{{ d.minutes if loop.index0 == r.peak_idx else '' }}</span>
+          <div class="bar" style="height: {{ (d.minutes / r.max_minutes * 100)|round(0)|int if r.max_minutes else 0 }}%"></div>
+          <span class="bar-lab">{{ d.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <div class="two-col">
+      <div class="card mini-stat">
+        <span class="stat-ic">{{ icon('radio', 15) }}</span>
+        <small>最常听艺人</small>
+        <strong>{{ r.top_artist }}</strong>
+        <em>{{ r.top_artist_count }} 次播放</em>
+      </div>
+      <div class="card mini-stat">
+        {% if r.top_track %}
+        <span class="stat-cover" style="background-image:url('{{ r.top_track.cover }}')"></span>
+        {% endif %}
+        <small>单曲循环</small>
+        <strong>{{ r.top_track.title if r.top_track else '—' }}</strong>
+        <em>{{ r.top_track.count if r.top_track else 0 }} 次播放</em>
+      </div>
+    </div>
+
+    <section class="card kw-card">
+      <h3>你的音乐关键词</h3>
+      <div class="chips">
+        {% for k in r.keywords %}<span class="chip"># {{ k }}</span>{% endfor %}
+      </div>
+    </section>
+
+    <section class="ai-card">
+      <div class="ai-head">
+        <span class="ai-ic">{{ icon('sparkles', 13) }}</span>
+        <strong>AI 小结</strong>
+        <span class="ai-tag">规则引擎</span>
+      </div>
+      <p>{{ r.ai_summary }}</p>
+    </section>
+  </div>
+  {% set active = 'report' %}{% include "partials/_tabbar.html" %}
+</div>

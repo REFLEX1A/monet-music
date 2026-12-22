@@ -1,0 +1,58 @@
+{% from "partials/_icons.html" import icon %}
+{% set theme_slug = theme_slug|default('coral') %}
+<div class="screen ai-page theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
+  <div class="screen-bg"></div>
+  <div class="screen-scroll">
+    {% include "partials/_statusbar.html" %}
+
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">AI 精选电台</p>
+        <h1 class="large-title">AI 电台</h1>
+      </div>
+      <span class="soft-pill">{{ 'LLM 已连接' if ai_enabled else '本地规则引擎' }}</span>
+    </header>
+    <p class="ai-sub">告诉我此刻的场景或心情，自动从曲库里挑 4 首并说明理由。</p>
+
+    <form class="card prompt-card" id="ai-form" method="get" action="/ai">
+      <label class="prompt-label" for="ai-prompt">此刻想听什么？</label>
+      <textarea class="prompt-input" id="ai-prompt" name="q" maxlength="80" placeholder="例如：夜跑时听点有节奏但不吵的…">{{ prompt }}</textarea>
+      <div class="prompt-chips">
+        <button class="chip" type="button" data-chip="夜晚睡前放松">夜晚睡前放松</button>
+        <button class="chip" type="button" data-chip="夜跑，想听点有节奏的">夜跑 · 有节奏</button>
+        <button class="chip" type="button" data-chip="专注学习，别太吵">专注学习</button>
+        <button class="chip" type="button" data-chip="通勤路上">通勤路上</button>
+      </div>
+      <button class="generate-btn" type="submit">{{ icon('sparkles', 17) }}<span>生成歌单</span></button>
+    </form>
+
+    <section class="card result-card" id="ai-result">
+      <div class="result-top">
+        <div class="result-name">{{ playlist.name }}</div>
+      </div>
+      <p class="result-intro">{{ playlist.intro }}</p>
+      <div class="result-list" id="ai-result-list">
+        {% for it in items %}
+        <a class="result-item" href="/player/{{ it.id }}">
+          <img src="{{ it.cover }}" alt="">
+          <div class="track-main">
+            <div class="track-title">{{ it.title }}</div>
+            <div class="track-sub">{{ it.artist }} · {{ it.reason }}</div>
+          </div>
+          <span class="play-dot">{{ icon('play', 12) }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+
+    <p class="lib-foot" id="ai-engine-note">
+      {% if playlist.engine == 'llm' %}
+      由大模型（{{ ai_model }}）生成，经 Pydantic 结构校验后写入歌单。
+      {% else %}
+      当前为本地规则引擎：按「氛围标签 × 节奏区间」打分选曲，离线也能演示；配置 .env 后可切换为大模型生成，失败自动降级。
+      {% endif %}
+    </p>
+  </div>
+  {% include "partials/_miniplayer.html" %}
+  {% set active = 'ai' %}{% include "partials/_tabbar.html" %}
+</div>

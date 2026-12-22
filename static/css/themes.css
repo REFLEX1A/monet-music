@@ -1,0 +1,331 @@
+/* 自动生成：scripts/seed_demo.py → app.services.palette.themes_css（请勿手改） */
+
+.theme-amber {
+  --seed: #944A2A;
+  --primary: #AF491D;
+  --on-primary: #FFFFFF;
+  --primary-container: #F1DACF;
+  --on-primary-container: #58250E;
+  --secondary: #924F4E;
+  --secondary-container: #EEDFDD;
+  --on-secondary-container: #49221D;
+  --tertiary: #B92D65;
+  --tertiary-container: #F0DBE3;
+  --on-tertiary-container: #4D192E;
+  --surface: #FAF8F8;
+  --on-surface: #241C19;
+  --on-surface-variant: #746058;
+  --surface-low: #F6F3F1;
+  --surface-container: #F0EAE8;
+  --surface-high: #EBE2DD;
+  --surface-highest: #E5D7D1;
+  --outline: #BFB5B0;
+  --outline-variant: #E0DAD7;
+  --grad-a: #F5EAE5;
+  --grad-b: #EBE8D1;
+  --grad-c: #F6EAEC;
+  --shadow: #733D26;
+}
+
+.theme-amber.scheme-dark {
+  color-scheme: dark;
+  --seed: #944A2A;
+  --primary: #E7A588;
+  --on-primary: #461D0C;
+  --primary-container: #933F1A;
+  --on-primary-container: #F6EAE4;
+  --secondary: #CFA4A1;
+  --secondary-container: #6A4039;
+  --on-secondary-container: #F2EBE8;
+  --tertiary: #E397B5;
+  --tertiary-container: #763850;
+  --on-tertiary-container: #F2E8EC;
+  --surface: #17120F;
+  --on-surface: #F0ECEA;
+  --on-surface-variant: #C2B4AE;
+  --surface-low: #231915;
+  --surface-container: #30221C;
+  --surface-high: #402C24;
+  --surface-highest: #53382D;
+  --outline: #967E73;
+  --outline-variant: #5F4C45;
+  --grad-a: #542D1C;
+  --grad-b: #343314;
+  --grad-c: #240F12;
+  --shadow: #000000;
+}
+
+.theme-jade {
+  --seed: #095C62;
+  --primary: #1BA7B1;
+  --on-primary: #FFFFFF;
+  --primary-container: #CDF1F3;
+  --on-primary-container: #0A565C;
+  --secondary: #459B87;
+  --secondary-container: #DBF0ED;
+  --on-secondary-container: #174F47;
+  --tertiary: #20C55D;
+  --tertiary-container: #D9F2E2;
+  --on-tertiary-container: #13532A;
+  --surface: #F8FAFA;
+  --on-surface: #192324;
+  --on-surface-variant: #587274;
+  --surface-low: #F1F5F6;
+  --surface-container: #E8F0F0;
+  --surface-high: #DDEAEB;
+  --surface-highest: #D1E4E5;
+  --outline: #B0BEBF;
+  --outline-variant: #D7DFE0;
+  --grad-a: #E5F4F5;
+  --grad-b: #D1DAEB;
+  --grad-c: #EAF6F1;
+  --shadow: #266E73;
+}
+
+.theme-jade.scheme-dark {
+  color-scheme: dark;
+  --seed: #095C62;
+  --primary: #88E0E7;
+  --on-primary: #0B4246;
+  --primary-container: #1A8B93;
+  --on-primary-container: #E4F5F6;
+  --secondary: #9AD5CB;
+  --secondary-container: #32716A;
+  --on-secondary-container: #E7F3F4;
+  --tertiary: #8EEBB0;
+  --tertiary-container: #2F7E4C;
+  --on-tertiary-container: #E7F4EB;
+  --surface: #0F1717;
+  --on-surface: #EAEFF0;
+  --on-surface-variant: #AEC0C2;
+  --surface-low: #152223;
+  --surface-container: #1C2F30;
+  --surface-high: #243E40;
+  --surface-highest: #2D5053;
+  --outline: #739396;
+  --outline-variant: #455D5F;
+  --grad-a: #1C5054;
+  --grad-b: #141C34;
+  --grad-c: #0F241D;
+  --shadow: #000000;
+}
+
+.theme-violet {
+  --seed: #220C3D;
+  --primary: #5E1BB1;
+  --on-primary: #FFFFFF;
+  --primary-container: #DECDF3;
+  --on-primary-container: #2F0A5C;
+  --secondary: #564A96;
+  --secondary-container: #E1DCEF;
+  --on-secondary-container: #271A4C;
+  --tertiary: #244CC1;
+  --tertiary-container: #DAE0F1;
+  --on-tertiary-container: #162550;
+  --surface: #F9F8FA;
+  --on-surface: #1E1924;
+  --on-surface-variant: #655874;
+  --surface-low: #F3F1F6;
+  --surface-container: #EBE8F0;
+  --surface-high: #E4DDEB;
+  --surface-highest: #DAD1E5;
+  --outline: #B7B0BF;
+  --outline-variant: #DBD7E0;
+  --grad-a: #ECE5F5;
+  --grad-b: #EBD1EB;
+  --grad-c: #EAEAF6;
+  --shadow: #492673;
+}
+
+.theme-violet.scheme-dark {
+  color-scheme: dark;
+  --seed: #220C3D;
+  --primary: #B388E7;
+  --on-primary: #260B46;
+  --primary-container: #501A93;
+  --on-primary-container: #ECE4F6;
+  --secondary: #A99ED1;
+  --secondary-container: #46366D;
+  --on-secondary-container: #EDE7F3;
+  --tertiary: #92A8E7;
+  --tertiary-container: #34457A;
+  --on-tertiary-container: #E7EAF3;
+  --surface: #130F17;
+  --on-surface: #EDEAF0;
+  --on-surface-variant: #B7AEC2;
+  --surface-low: #1B1523;
+  --surface-container: #251C30;
+  --surface-high: #302440;
+  --surface-highest: #3E2D53;
+  --outline: #837396;
+  --outline-variant: #50455F;
+  --grad-a: #351C54;
+  --grad-b: #341430;
+  --grad-c: #100F24;
+  --shadow: #000000;
+}
+
+.theme-mist {
+  --seed: #677E8A;
+  --primary: #337699;
+  --on-primary: #FFFFFF;
+  --primary-container: #D7E3E9;
+  --on-primary-container: #203946;
+  --secondary: #5E8182;
+  --secondary-container: #E1E9EA;
+  --on-secondary-container: #273B3F;
+  --tertiary: #3FA682;
+  --tertiary-container: #E0EBE7;
+  --on-tertiary-container: #254137;
+  --surface: #F8F9FA;
+  --on-surface: #192024;
+  --on-surface-variant: #586A74;
+  --surface-low: #F1F4F6;
+  --surface-container: #E8EDF0;
+  --surface-high: #DDE6EB;
+  --surface-highest: #D1DEE5;
+  --outline: #B0BABF;
+  --outline-variant: #D7DDE0;
+  --grad-a: #E6EFF4;
+  --grad-b: #D1D4EA;
+  --grad-c: #EAF6F4;
+  --shadow: #2F566A;
+}
+
+.theme-mist.scheme-dark {
+  color-scheme: dark;
+  --seed: #677E8A;
+  --primary: #97C2D8;
+  --on-primary: #162F3B;
+  --primary-container: #30637E;
+  --on-primary-container: #E6EFF4;
+  --secondary: #ABC1C4;
+  --secondary-container: #455A5F;
+  --on-secondary-container: #EAEEF0;
+  --tertiary: #A2D7C4;
+  --tertiary-container: #46675B;
+  --on-tertiary-container: #EAF0EE;
+  --surface: #0F1417;
+  --on-surface: #EAEEF0;
+  --on-surface-variant: #AEBBC2;
+  --surface-low: #151E23;
+  --surface-container: #1C2930;
+  --surface-high: #243640;
+  --surface-highest: #2D4653;
+  --outline: #738A96;
+  --outline-variant: #45565F;
+  --grad-a: #233F4D;
+  --grad-b: #161631;
+  --grad-c: #102322;
+  --shadow: #000000;
+}
+
+.theme-coral {
+  --seed: #9D334B;
+  --primary: #AB2140;
+  --on-primary: #FFFFFF;
+  --primary-container: #F1D0D8;
+  --on-primary-container: #551120;
+  --secondary: #905072;
+  --secondary-container: #EDDEE4;
+  --on-secondary-container: #481E30;
+  --tertiary: #B531AB;
+  --tertiary-container: #EFDCEE;
+  --on-tertiary-container: #4B1B48;
+  --surface: #FAF8F8;
+  --on-surface: #24191C;
+  --on-surface-variant: #74585E;
+  --surface-low: #F6F1F2;
+  --surface-container: #F0E8EA;
+  --surface-high: #EBDDE1;
+  --surface-highest: #E5D1D6;
+  --outline: #BFB0B4;
+  --outline-variant: #E0D7D9;
+  --grad-a: #F5E5E9;
+  --grad-b: #EBDAD1;
+  --grad-c: #F6EAF2;
+  --shadow: #732638;
+}
+
+.theme-coral.scheme-dark {
+  color-scheme: dark;
+  --seed: #9D334B;
+  --primary: #E7889E;
+  --on-primary: #440D1A;
+  --primary-container: #911C37;
+  --on-primary-container: #F6E4E8;
+  --secondary: #CDA2B6;
+  --secondary-container: #693A4D;
+  --on-secondary-container: #F2E8EB;
+  --tertiary: #E199DB;
+  --tertiary-container: #743970;
+  --on-tertiary-container: #F2E8F1;
+  --surface: #170F11;
+  --on-surface: #F0EAEC;
+  --on-surface-variant: #C2AEB2;
+  --surface-low: #231518;
+  --surface-container: #301C21;
+  --surface-high: #40242A;
+  --surface-highest: #532D35;
+  --outline: #96737B;
+  --outline-variant: #5F454A;
+  --grad-a: #541C29;
+  --grad-b: #342214;
+  --grad-c: #240F1C;
+  --shadow: #000000;
+}
+
+.theme-turquoise {
+  --seed: #15736B;
+  --primary: #1BB1A5;
+  --on-primary: #FFFFFF;
+  --primary-container: #CDF3F0;
+  --on-primary-container: #0A5C55;
+  --secondary: #4A9779;
+  --secondary-container: #DCEFEA;
+  --on-secondary-container: #1A4C3E;
+  --tertiary: #23C245;
+  --tertiary-container: #DAF1DF;
+  --on-tertiary-container: #165022;
+  --surface: #F8FAF9;
+  --on-surface: #192423;
+  --on-surface-variant: #587472;
+  --surface-low: #F1F6F5;
+  --surface-container: #E8F0EF;
+  --surface-high: #DDEBEA;
+  --surface-highest: #D1E5E4;
+  --outline: #B0BFBE;
+  --outline-variant: #D7E0DF;
+  --grad-a: #E5F5F4;
+  --grad-b: #D1DEEB;
+  --grad-c: #EAF6EF;
+  --shadow: #26736C;
+}
+
+.theme-turquoise.scheme-dark {
+  color-scheme: dark;
+  --seed: #15736B;
+  --primary: #88E7DF;
+  --on-primary: #0B4641;
+  --primary-container: #1A9389;
+  --on-primary-container: #E4F6F5;
+  --secondary: #9DD2C1;
+  --secondary-container: #366E60;
+  --on-secondary-container: #E7F3F2;
+  --tertiary: #91E8A4;
+  --tertiary-container: #337A43;
+  --on-tertiary-container: #E7F3EA;
+  --surface: #0F1716;
+  --on-surface: #EAF0EF;
+  --on-surface-variant: #AEC2C0;
+  --surface-low: #152322;
+  --surface-container: #1C302F;
+  --surface-high: #24403D;
+  --surface-highest: #2D534F;
+  --outline: #739693;
+  --outline-variant: #455F5C;
+  --grad-a: #1C544F;
+  --grad-b: #142134;
+  --grad-c: #0F2419;
+  --shadow: #000000;
+}

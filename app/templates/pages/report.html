@@ -1,0 +1,8 @@
+{% extends "pages/_base.html" %}
+{% block title %}听歌报告 · Monet Music{% endblock %}
+{% block screen %}{% include "screens/_report.html" %}{% endblock %}
+{% block data %}
+<script>
+window.MONET = { page: 'report', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }} };
+</script>
+{% endblock %}

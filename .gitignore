@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env
+data/monet.db
+preview/_*
+
+# 本地导入的音乐文件与导入生成的封面（体积大，不进仓库）
+data/music/*
+!data/music/.gitkeep
+static/covers/imp-*

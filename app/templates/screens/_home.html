@@ -1,0 +1,59 @@
+{% from "partials/_icons.html" import icon %}
+<div class="screen home theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
+  <div class="screen-bg"></div>
+  <div class="screen-scroll">
+    {% include "partials/_statusbar.html" %}
+
+    <header class="home-head">
+      <div>
+        <p class="eyebrow">{{ today_label }}</p>
+        <h1 class="large-title">现在就听</h1>
+      </div>
+      <div class="avatar" aria-hidden="true">橘</div>
+    </header>
+
+    <div class="search-pill">{{ icon('search', 17) }}<span>搜索歌曲、艺人、专辑</span></div>
+
+    <div class="monet-chip">
+      <i style="background: var(--seed)"></i><span>莫奈取色</span><span class="arrow">·</span>
+      <span>跟随《{{ theme_track }}》封面</span>
+    </div>
+
+    <div class="section-head">
+      <h2>最近播放</h2>
+      <a class="more" href="/library">全部</a>
+    </div>
+    <div class="recent-row">
+      {% for t in recent %}
+      <a class="album-card" href="/player/{{ t.id }}">
+        <div class="album-art" style="background-image:url('{{ t.cover }}')">
+          <span class="play-badge">{{ icon('play', 13) }}</span>
+        </div>
+        <p class="album-name">{{ t.title }}</p>
+        <p class="album-artist">{{ t.artist }}</p>
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="section-head">
+      <h2>为你推荐</h2>
+      <span class="pill-tag">AI 精选</span>
+    </div>
+    <div class="list-card">
+      {% for item in recommended %}
+      {% set t = item.track %}
+      <a class="track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+        <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
+        <div class="track-main">
+          <div class="track-title">{{ t.title }}</div>
+          <div class="track-sub">{{ t.artist }} · {{ item.reason }}</div>
+        </div>
+        <span class="track-dur">{{ t.duration_sec|mmss }}</span>
+        <span class="play-dot">{{ icon('play', 13) }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% include "partials/_miniplayer.html" %}
+  {% set active = 'home' %}{% include "partials/_tabbar.html" %}
+</div>

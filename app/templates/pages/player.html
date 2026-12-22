@@ -1,0 +1,14 @@
+{% extends "pages/_base.html" %}
+{% block title %}{{ track.title }} · Monet Music{% endblock %}
+{% block screen %}{% include "screens/_player.html" %}{% endblock %}
+{% block data %}
+<script>
+window.MONET = {
+  page: 'player',
+  track: {{ track|tojson }},
+  prevUrl: {{ ('/player/' ~ prev_track.id)|tojson }},
+  nextUrl: {{ ('/player/' ~ next_track.id)|tojson }},
+  favorite: {{ favorite|tojson }}
+};
+</script>
+{% endblock %}

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F1ECE4">
+  <title>{% block title %}Monet Music · 莫奈音乐{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/ios.css">
+  <link rel="stylesheet" href="/static/css/themes.css">
+</head>
+<body>
+  <main class="stage">
+    <div class="stage-col">
+      <div class="device">{% block screen %}{% endblock %}</div>
+      <p class="stage-hint"><b>Monet Music</b> · 莫奈取色：主题色随当前封面实时生成 · 示例封面与音频为程序生成</p>
+    </div>
+  </main>
+  <audio id="monet-audio" preload="auto"></audio>
+  {% block data %}{% endblock %}
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

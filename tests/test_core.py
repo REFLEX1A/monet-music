@@ -1,0 +1,106 @@
+"""核心逻辑与页面冒烟测试：python -m pytest -q"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.core import config  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services import ai_dj, analytics, palette  # noqa: E402
+
+REQUIRED_KEYS = {"primary", "on-primary", "primary-container", "surface", "on-surface",
+                 "surface-high", "surface-highest", "tertiary"}
+
+
+def test_palette_extracts_seed_and_schemes():
+    res = palette.build_palette(config.COVER_DIR / "jade.png")
+    assert res["seed"]["hex"].startswith("#") and len(res["seed"]["hex"]) == 7
+    assert {"light", "dark"} <= set(res)
+    assert REQUIRED_KEYS <= set(res["light"]) and REQUIRED_KEYS <= set(res["dark"])
+    # 青黛封面是冷色：暗色主题主色应偏青（蓝绿），而不是暖色
+    assert res["seed"]["h"] > 150
+    assert res["light"]["primary"] != res["dark"]["primary"]
+
+
+def test_palette_is_deterministic():
+    a = palette.build_palette(config.COVER_DIR / "amber.png")
+    b = palette.build_palette(config.COVER_DIR / "amber.png")
+    assert a["swatches"] == b["swatches"]
+
+
+def test_rule_based_ai_playlist():
+    from app.services import library
+
+    tracks = library.all_tracks()
+    assert len(tracks) >= 4
+    run = ai_dj.rule_based("夜跑的时候听", tracks)
+    assert run["engine"] == "rules"
+    assert run["name"] == "夜跑律动电台"
+    assert 1 <= len(run["track_ids"]) <= 4
+    assert len(set(run["track_ids"])) == len(run["track_ids"])
+    valid = {t["id"] for t in tracks}
+    assert set(run["track_ids"]) <= valid
+    # 理由覆盖每首歌
+    assert set(map(str, run["track_ids"])) <= set(run["reasons"])
+
+    focus = ai_dj.rule_based("专注学习，别太吵", tracks)
+    assert focus["name"] == "专注心流电台"
+    night = ai_dj.rule_based("夜晚睡前放松", tracks)
+    assert night["name"] == "夜色放空电台"
+
+
+def test_ai_pick_schema_validation():
+    ok = ai_dj.AIPlaylist.model_validate({"name": "夜航", "intro": "适合夜晚", "picks": [{"track_id": 2, "reason": "氛围"}]})
+    assert ok.picks[0].track_id == 2
+    import pydantic
+    import pytest
+
+    with pytest.raises(pydantic.ValidationError):
+        ai_dj.AIPlaylist.model_validate({"name": "", "picks": []})
+
+
+def test_weekly_report_shape():
+    report = analytics.weekly_report()
+    assert len(report["daily"]) == 7
+    assert report["total_min"] > 0
+    assert "小时" in report["total_text"]
+    assert 0 <= report["peak_idx"] <= 6
+    assert 0 < report["max_minutes"] <= max(d["minutes"] for d in report["daily"])
+    assert report["top_artist"] and report["top_track"]
+    assert report["keywords"] and report["ai_summary"]
+
+
+def test_pages_and_api_smoke():
+    with TestClient(app) as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "现在就听" in home.text and "莫奈取色" in home.text
+        assert "theme-amber" in home.text
+
+        player = client.get("/player/2")
+        assert player.status_code == 200
+        assert "青黛夜航" in player.text and "theme-jade scheme-dark" in player.text
+
+        for path, marker in [("/library", "资料库"), ("/report", "本周回顾"), ("/ai", "AI 电台")]:
+            res = client.get(path)
+            assert res.status_code == 200 and marker in res.text
+
+        assert client.get("/player/9999").status_code == 404
+        assert client.get("/api/health").json()["status"] == "ok"
+        assert len(client.get("/api/tracks").json()) == 6
+        pal = client.get("/api/tracks/2/palette").json()
+        assert pal["seed"]["hex"].startswith("#")
+        weekly = client.get("/api/report/weekly").json()
+        assert weekly["total_min"] == report_total()
+        ai = client.post("/api/ai/playlist", json={"prompt": "夜跑"}).json()
+        assert ai["name"] == "夜跑律动电台" and ai["items"]
+
+
+def report_total() -> int:
+    return analytics.weekly_report()["total_min"]

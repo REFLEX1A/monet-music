@@ -1,0 +1,74 @@
+{% from "partials/_icons.html" import icon %}
+<div class="screen player theme-{{ track.slug }} scheme-dark {{ 'is-playing' if preview_mode|default(false) else '' }}">
+  <div class="player-backdrop" style="background-image:url('{{ track.cover }}')"></div>
+  <div class="player-veil"></div>
+  <div class="screen-scroll">
+    {% include "partials/_statusbar.html" %}
+
+    <div class="player-top">
+      <a class="rnd-btn" href="/" aria-label="收起播放页">{{ icon('chevdown', 20) }}</a>
+      <div class="player-top-title">
+        <span>正在播放</span>
+        <small>{{ track.album|upper }}</small>
+      </div>
+      <button class="rnd-btn" type="button" aria-label="更多">{{ icon('ellipsis', 20) }}</button>
+    </div>
+
+    <div class="art-wrap">
+      <div class="art" style="background-image:url('{{ track.cover }}')"></div>
+    </div>
+
+    <div class="np-meta">
+      <div>
+        <h1 class="np-title">{{ track.title }}</h1>
+        <p class="np-sub">{{ track.artist }} · {{ track.album }}</p>
+      </div>
+      <button class="np-heart {{ 'is-fav' if favorite|default(false) else '' }}" type="button" data-fav="{{ track.id }}" aria-label="收藏">
+        {{ icon('heart', 20) }}
+      </button>
+    </div>
+
+    <div class="np-progress">
+      <div class="np-track">
+        <div class="np-fill" style="width:{{ progress_pct|default(38) }}%"></div>
+        <div class="np-knob" style="left:{{ progress_pct|default(38) }}%"></div>
+      </div>
+      <div class="np-times">
+        <span data-time-current>{{ progress_sec|default(93)|mmss }}</span>
+        <span>{{ track.duration_sec|mmss }}</span>
+      </div>
+    </div>
+
+    <div class="np-controls">
+      <button class="np-side active" type="button" aria-label="随机播放">{{ icon('shuffle', 21) }}</button>
+      <a class="np-skip" href="/player/{{ prev_track.id }}" aria-label="上一首">{{ icon('prev', 30) }}</a>
+      <button class="np-play" type="button" data-player-toggle aria-label="播放 / 暂停">
+        <span class="ic-play">{{ icon('play', 30) }}</span>
+        <span class="ic-pause">{{ icon('pause', 30) }}</span>
+      </button>
+      <a class="np-skip" href="/player/{{ next_track.id }}" aria-label="下一首">{{ icon('next', 30) }}</a>
+      <button class="np-side" type="button" aria-label="循环播放">{{ icon('repeat', 21) }}</button>
+    </div>
+
+    <div class="np-glass-row">
+      <button class="glass-pill" type="button">{{ icon('lyrics', 16) }}<span>歌词</span></button>
+      <button class="glass-pill" type="button">{{ icon('airplay', 17) }}<span>设备</span></button>
+      <button class="glass-pill" type="button">{{ icon('queue', 16) }}<span>队列</span></button>
+    </div>
+
+    <div class="monet-card">
+      <div class="monet-card-head">
+        <span class="monet-logo">{{ icon('sparkles', 15) }}</span>
+        <div>
+          <strong>莫奈取色 · 深色调色板</strong>
+          <small>由《{{ track.title }}》封面实时提取 · 种子色 {{ seed_hex }}</small>
+        </div>
+      </div>
+      <div class="swatches">
+        {% for hexv in swatch_hexes %}
+        <div class="swatch"><i style="background: {{ hexv }}"></i><span>{{ hexv }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
