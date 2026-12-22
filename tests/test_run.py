@@ -77,4 +77,7 @@ def test_run_bat_is_ascii_crlf():
     assert b"\r\n" in raw
     assert raw.count(b"\n") == raw.count(b"\r\n"), "run.bat 存在裸 LF，双击时 cmd 可能异常退出"
     text = raw.decode("ascii")
-    assert "python run.py" in text
+    assert "run.py" in text  # 实际调用为 "%PY_EXE%" %PY_ARGS% run.py
+    # 必须带 Python 自动查找逻辑（PATH → py → .venv → WorkBuddy 运行时 → 常见安装目录）
+    assert "workbuddy\\binaries\\python" in text
+    assert "set \"PY_EXE=" in text
