@@ -1,7 +1,7 @@
 """曲库服务：曲目查询、最近播放、播放事件、收藏。"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from ..core.database import get_conn
 
@@ -79,3 +79,55 @@ def toggle_favorite(track_id: int) -> bool:
 
 def is_favorite(track_id: int) -> bool:
     return track_id in favorite_ids()
+
+
+def _fmt_day(dt: datetime, today: date | None = None) -> str:
+    """同一年只写「12 月 7 日」，跨年才补年份。"""
+    today = today or date.today()
+    md = f"{dt.month} 月 {dt.day} 日"
+    return md if dt.year == today.year else f"{dt.year} 年 {md}"
+
+
+def track_stats(track_id: int) -> dict:
+    """单曲播放记录（播放页“封面背面”卡）：次数、首末时间、累计时长、收藏。
+
+    全部来自既有 play_events / favorites / tracks，不新增表、不手工填数。
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) AS plays, MIN(played_at) AS first_played, MAX(played_at) AS last_played
+            FROM play_events WHERE track_id = ?
+            """,
+            (track_id,),
+        ).fetchone()
+        fav = conn.execute("SELECT 1 FROM favorites WHERE track_id = ?", (track_id,)).fetchone()
+        trow = conn.execute("SELECT duration_sec FROM tracks WHERE id = ?", (track_id,)).fetchone()
+
+    plays = row["plays"] or 0
+    first_text = last_text = "还没听过"
+    if plays and row["first_played"] and row["last_played"]:
+        try:
+            first_dt = datetime.strptime(row["first_played"], "%Y-%m-%d %H:%M:%S")
+            last_dt = datetime.strptime(row["last_played"], "%Y-%m-%d %H:%M:%S")
+            first_text = _fmt_day(first_dt)
+            last_text = f"{_fmt_day(last_dt)} {last_dt:%H:%M}"
+        except ValueError:  # 容忍非标准时间格式：不因一张卡片让播放页 500
+            first_text = last_text = "—"
+
+    total_sec = plays * (trow["duration_sec"] if trow else 0)
+    hours, minutes = divmod(round(total_sec / 60), 60)
+    if plays == 0:
+        total_text = "0 分钟"
+    elif hours:
+        total_text = f"{hours} 小时 {minutes} 分"
+    else:
+        total_text = f"{minutes} 分钟"
+
+    return {
+        "plays": plays,
+        "first_text": first_text,
+        "last_text": last_text,
+        "total_text": total_text,
+        "favorited": fav is not None,
+    }

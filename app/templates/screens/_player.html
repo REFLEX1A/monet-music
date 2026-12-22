@@ -15,7 +15,31 @@
     </div>
 
     <div class="art-wrap">
-      <div class="art" style="background-image:url('{{ track.cover }}')"></div>
+      <button class="art-flip" type="button" data-flip aria-pressed="false"
+              aria-label="翻到封面背面，查看这首歌的播放记录">
+        <span class="art-flip-inner">
+          <span class="face front">
+            <span class="art" style="background-image:url('{{ track.cover }}')"></span>
+            <span class="art-hint">点封面翻面</span>
+          </span>
+          <span class="face back">
+            <span class="art-back">
+              <span class="art-back-head">
+                <span class="art-back-title">这首歌的背面</span>
+                <span class="art-back-sub">{{ track.title }} · {{ track.artist }}</span>
+              </span>
+              <span class="art-back-rows">
+                <span class="art-back-row"><span>播放次数</span><b>{{ back.plays }} 次</b></span>
+                <span class="art-back-row"><span>第一次听</span><b>{{ back.first_text }}</b></span>
+                <span class="art-back-row"><span>最近一次</span><b>{{ back.last_text }}</b></span>
+                <span class="art-back-row"><span>累计时长</span><b>{{ back.total_text }}</b></span>
+                <span class="art-back-row"><span>收藏</span><b data-back-fav>{{ '已收藏' if back.favorited else '未收藏' }}</b></span>
+              </span>
+              <span class="art-back-foot">不新增数据：把已经记下的播放行为翻回给你看。</span>
+            </span>
+          </span>
+        </span>
+      </button>
     </div>
 
     <div class="np-meta">

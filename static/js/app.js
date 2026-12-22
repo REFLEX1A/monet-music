@@ -74,8 +74,24 @@
       e.preventDefault();
       fetch(`/api/favorites/${favBtn.dataset.fav}`, { method: 'POST' })
         .then((r) => r.json())
-        .then((data) => favBtn.classList.toggle('is-fav', !!data.favorited))
+        .then((data) => {
+          favBtn.classList.toggle('is-fav', !!data.favorited);
+          const backFav = $('[data-back-fav]');
+          if (backFav) backFav.textContent = data.favorited ? '已收藏' : '未收藏';
+        })
         .catch(() => {});
+      return;
+    }
+
+    const flipBtn = e.target.closest('[data-flip]');
+    if (flipBtn) {
+      const flipped = flipBtn.classList.toggle('is-flipped');
+      flipBtn.setAttribute('aria-pressed', flipped ? 'true' : 'false');
+      flipBtn.setAttribute(
+        'aria-label',
+        flipped ? '封面背面：再点一下翻回正面' : '翻到封面背面，查看这首歌的播放记录',
+      );
+      return;
     }
   });
 

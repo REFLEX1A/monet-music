@@ -121,6 +121,7 @@ def player_context(track_id: int) -> dict | None:
         "prev_track": prev_track,
         "next_track": next_track,
         "favorite": library.is_favorite(track_id),
+        "back": library.track_stats(track_id),
         "seed_hex": pal["seed"]["hex"],
         "swatch_hexes": [dark["primary"], dark["tertiary"], dark["secondary"],
                          dark["primary-container"], dark["surface-highest"]],

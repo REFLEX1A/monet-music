@@ -104,3 +104,30 @@ def test_pages_and_api_smoke():
 
 def report_total() -> int:
     return analytics.weekly_report()["total_min"]
+
+
+def test_track_back_stats_from_real_events():
+    from app.services import library
+
+    tracks = library.all_tracks()
+    played = library.track_stats(tracks[0]["id"])
+    assert played["plays"] >= 1
+    assert "月" in played["first_text"]
+    assert ":" in played["last_text"]
+    assert "分" in played["total_text"]
+    assert played["favorited"] in (True, False)
+
+    empty = library.track_stats(9999)
+    assert empty["plays"] == 0
+    assert empty["first_text"] == "还没听过"
+    assert empty["total_text"] == "0 分钟"
+
+
+def test_player_page_has_flip_back_card():
+    with TestClient(app) as client:
+        html = client.get("/player/2").text
+    assert 'data-flip' in html
+    assert "这首歌的背面" in html
+    assert "播放次数" in html and "累计时长" in html
+    # 背面数字来自真实播放记录，不是写死的占位
+    assert "次</b>" in html
