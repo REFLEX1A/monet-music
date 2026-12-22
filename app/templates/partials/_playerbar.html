@@ -1,0 +1,36 @@
+{% from "partials/_icons.html" import icon %}
+<footer class="playerbar" aria-label="播放控制条">
+  <a class="pb-now" href="/player/{{ now_playing.id }}" data-pb-link aria-label="打开播放页：{{ now_playing.title }}">
+    <span class="pb-cover" data-pb-cover style="background-image:url('{{ now_playing.cover }}')"></span>
+    <span class="pb-meta">
+      <span class="pb-title" data-pb-title>{{ now_playing.title }}</span>
+      <span class="pb-artist" data-pb-artist>{{ now_playing.artist }} · {{ now_playing.album }}</span>
+    </span>
+  </a>
+
+  <div class="pb-center">
+    <div class="pb-controls">
+      <a class="pb-btn" href="{{ prev_url|default('/library') }}" data-player-prev aria-label="上一首">{{ icon('prev', 19) }}</a>
+      <button class="pb-play" type="button" data-player-toggle aria-label="播放 / 暂停">
+        <span class="ic-play">{{ icon('play', 20) }}</span>
+        <span class="ic-pause">{{ icon('pause', 20) }}</span>
+      </button>
+      <a class="pb-btn" href="{{ next_url|default('/library') }}" data-player-next aria-label="下一首">{{ icon('next', 19) }}</a>
+    </div>
+    <div class="pb-progress">
+      <span class="pb-time" data-pb-cur>0:00</span>
+      <div class="pb-track" data-seek role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+        <div class="pb-fill"></div>
+      </div>
+      <span class="pb-time" data-pb-dur>{{ now_playing.duration_sec|mmss }}</span>
+    </div>
+  </div>
+
+  <div class="pb-right">
+    <span class="pb-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    <label class="pb-vol" aria-label="音量">
+      {{ icon('volume', 17) }}
+      <input type="range" data-volume min="0" max="1" step="0.01" value="0.8" aria-label="音量">
+    </label>
+  </div>
+</footer>

@@ -1,18 +1,15 @@
 {% from "partials/_icons.html" import icon %}
 {% set theme_slug = theme_slug|default('violet') %}
-<div class="screen report theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
-  <div class="screen-bg"></div>
-  <div class="screen-scroll report-scroll">
-    {% include "partials/_statusbar.html" %}
+<div class="screen report">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">听歌报告</p>
+      <h1 class="large-title">本周回顾</h1>
+    </div>
+    <span class="date-pill">{{ r.period_label }}</span>
+  </header>
 
-    <header class="page-head">
-      <div>
-        <p class="eyebrow">听歌报告</p>
-        <h1 class="large-title">本周回顾</h1>
-      </div>
-      <span class="date-pill">{{ r.period_label }}</span>
-    </header>
-
+  <div class="report-grid">
     <section class="hero-card">
       <div class="hero-top">
         <span class="hero-label">本周聆听</span>
@@ -28,8 +25,6 @@
       </div>
     </section>
 
-    <div class="segmented"><span class="seg active">周</span><span class="seg">月</span><span class="seg">年</span></div>
-
     <section class="card chart-card">
       <div class="card-head"><h3>每日聆听</h3><span class="unit">分钟</span></div>
       <div class="bars">
@@ -43,21 +38,19 @@
       </div>
     </section>
 
-    <div class="two-col">
-      <div class="card mini-stat">
-        <span class="stat-ic">{{ icon('radio', 15) }}</span>
-        <small>最常听艺人</small>
-        <strong>{{ r.top_artist }}</strong>
-        <em>{{ r.top_artist_count }} 次播放</em>
-      </div>
-      <div class="card mini-stat">
-        {% if r.top_track %}
-        <span class="stat-cover" style="background-image:url('{{ r.top_track.cover }}')"></span>
-        {% endif %}
-        <small>单曲循环</small>
-        <strong>{{ r.top_track.title if r.top_track else '—' }}</strong>
-        <em>{{ r.top_track.count if r.top_track else 0 }} 次播放</em>
-      </div>
+    <div class="card mini-stat">
+      <span class="stat-ic">{{ icon('radio', 15) }}</span>
+      <small>最常听艺人</small>
+      <strong>{{ r.top_artist }}</strong>
+      <em>{{ r.top_artist_count }} 次播放</em>
+    </div>
+    <div class="card mini-stat">
+      {% if r.top_track %}
+      <span class="stat-cover" style="background-image:url('{{ r.top_track.cover }}')"></span>
+      {% endif %}
+      <small>单曲循环</small>
+      <strong>{{ r.top_track.title if r.top_track else '—' }}</strong>
+      <em>{{ r.top_track.count if r.top_track else 0 }} 次播放</em>
     </div>
 
     <section class="card kw-card">
@@ -76,5 +69,4 @@
       <p>{{ r.ai_summary }}</p>
     </section>
   </div>
-  {% set active = 'report' %}{% include "partials/_tabbar.html" %}
 </div>

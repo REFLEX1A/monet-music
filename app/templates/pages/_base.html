@@ -2,28 +2,56 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F1ECE4">
+  <meta name="description" content="Monet Music · 莫奈音乐：本地桌面音乐播放器，封面取色主题 + 无损音乐上传 + AI 电台">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="莫奈音乐">
   <title>{% block title %}Monet Music · 莫奈音乐{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.json">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
-  <link rel="stylesheet" href="/static/css/ios.css">
+  <link rel="stylesheet" href="/static/css/desktop.css">
   <link rel="stylesheet" href="/static/css/themes.css">
 </head>
 <body>
-  <main class="stage">
-    <div class="stage-col">
-      <div class="device">{% block screen %}{% endblock %}</div>
-      <p class="stage-hint"><b>Monet Music</b> · 莫奈取色：主题色随当前封面实时生成 · 示例封面与音频为程序生成</p>
+{% from "partials/_icons.html" import icon %}
+{% set path = request.url.path if request is defined else '/' %}
+<div class="app theme-{{ theme_slug|default('amber') }} {{ 'scheme-dark' if scheme_dark|default(false) else '' }}">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Monet Music 首页">
+      <span class="brand-mark">{{ icon('palette', 19) }}</span>
+      <span class="brand-text"><strong>Monet Music</strong><small>莫奈音乐 · 桌面版</small></span>
+    </a>
+
+    <nav class="nav" aria-label="主导航">
+      <a class="nav-item {{ 'active' if path == '/' else '' }}" href="/">{{ icon('home', 19) }}<span>现在就听</span></a>
+      <a class="nav-item {{ 'active' if path.startswith('/library') or path.startswith('/player') else '' }}" href="/library">{{ icon('library', 19) }}<span>资料库</span></a>
+      <a class="nav-item {{ 'active' if path.startswith('/ai') else '' }}" href="/ai">{{ icon('radio', 19) }}<span>AI 电台</span></a>
+      <a class="nav-item {{ 'active' if path.startswith('/report') else '' }}" href="/report">{{ icon('report', 19) }}<span>听歌报告</span></a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="side-card">
+        <span class="side-mark">{{ icon('sparkles', 15) }}</span>
+        <div><strong>莫奈取色</strong><small>主题色随当前封面实时生成</small></div>
+      </div>
+      <p class="side-note">本地桌面运行 · 数据存于本机 SQLite<br>无损音乐上传后保存在 data/music</p>
     </div>
-  </main>
-  <audio id="monet-audio" preload="auto"></audio>
-  {% block data %}{% endblock %}
-  <script src="/static/js/app.js"></script>
+  </aside>
+
+  <div class="workspace">
+    <main class="main">
+      {% block screen %}{% endblock %}
+    </main>
+    {% include "partials/_playerbar.html" %}
+  </div>
+</div>
+
+<audio id="monet-audio" preload="auto"></audio>
+{% block data %}{% endblock %}
+<script src="/static/js/app.js"></script>
 </body>
 </html>

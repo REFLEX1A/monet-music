@@ -1,7 +1,0 @@
-{% from "partials/_icons.html" import icon %}
-<nav class="tabbar" aria-label="主导航">
-  <a class="tab {{ 'active' if active == 'home' else '' }}" href="/">{{ icon('home', 25) }}<span>首页</span></a>
-  <a class="tab {{ 'active' if active == 'library' else '' }}" href="/library">{{ icon('library', 25) }}<span>资料库</span></a>
-  <a class="tab {{ 'active' if active == 'ai' else '' }}" href="/ai">{{ icon('radio', 25) }}<span>AI 电台</span></a>
-  <a class="tab {{ 'active' if active == 'report' else '' }}" href="/report">{{ icon('report', 25) }}<span>报告</span></a>
-</nav>

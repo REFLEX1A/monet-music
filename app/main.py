@@ -33,7 +33,14 @@ def _mmss(seconds) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+def _fmt_label(audio_url: str) -> str:
+    """曲目格式标签：取音频路径后缀（wav / flac / mp3 ...）。"""
+    suffix = Path(str(audio_url or "").split("?", 1)[0]).suffix.lstrip(".").upper()
+    return suffix or "AUDIO"
+
+
 templates.env.filters["mmss"] = _mmss
+templates.env.filters["fmt_label"] = _fmt_label
 
 _palettes_cache: dict | None = None
 
@@ -101,11 +108,14 @@ def home_context() -> dict:
         "recommended": recommended,
         "now_playing": now,
         "theme_slug": featured["slug"],
+        "scheme_dark": False,
         "theme_track": featured["title"],
         "swatches": pal["swatches"],
+        "seed_hex": pal["seed"]["hex"],
         "mini_progress": 36,
         "today_label": _today_label(),
         "next_url": _next_url(now),
+        "prev_url": _next_url(now),
     }
 
 
@@ -128,18 +138,35 @@ def player_context(track_id: int) -> dict | None:
         "progress_pct": 38,
         "progress_sec": 93,
         "now_playing": _now_playing(),
+        "theme_slug": track["slug"],
+        "scheme_dark": True,
         "next_url": f"/player/{next_track['id']}",
+        "prev_url": f"/player/{prev_track['id']}",
     }
 
 
-def library_context() -> dict:
+def library_context(q: str | None = None) -> dict:
     now = _now_playing()
+    all_tracks = library.all_tracks()
+    query = (q or "").strip()[:60]
+    tracks = all_tracks
+    if query:
+        needle = query.lower()
+        tracks = [
+            t for t in all_tracks
+            if any(needle in str(t.get(key) or "").lower()
+                   for key in ("title", "artist", "album", "genre"))
+        ]
     return {
-        "tracks": library.all_tracks(),
+        "tracks": tracks,
+        "total_count": len(all_tracks),
+        "query": query,
         "now_playing": now,
         "theme_slug": _theme_slug("mist"),
+        "scheme_dark": False,
         "preview_mode": False,
         "next_url": _next_url(now),
+        "prev_url": _next_url(now),
         "mini_progress": 36,
     }
 
@@ -149,8 +176,10 @@ def report_context() -> dict:
     return {
         "r": analytics.weekly_report(),
         "theme_slug": _theme_slug("violet"),
+        "scheme_dark": False,
         "now_playing": now,
         "next_url": _next_url(now),
+        "prev_url": _next_url(now),
         "mini_progress": 36,
     }
 
@@ -179,7 +208,9 @@ def ai_context(prompt: str | None = None) -> dict:
         "ai_model": config.AI_MODEL or "—",
         "now_playing": now,
         "theme_slug": _theme_slug("coral"),
+        "scheme_dark": False,
         "next_url": _next_url(now),
+        "prev_url": _next_url(now),
         "mini_progress": 36,
     }
 
@@ -214,8 +245,8 @@ def page_player(request: Request, track_id: int):
 
 
 @app.get("/library", response_class=HTMLResponse)
-def page_library(request: Request):
-    return templates.TemplateResponse(request, "pages/library.html", library_context())
+def page_library(request: Request, q: str | None = None):
+    return templates.TemplateResponse(request, "pages/library.html", library_context(q))
 
 
 @app.get("/report", response_class=HTMLResponse)

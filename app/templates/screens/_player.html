@@ -1,98 +1,90 @@
 {% from "partials/_icons.html" import icon %}
-<div class="screen player theme-{{ track.slug }} scheme-dark {{ 'is-playing' if preview_mode|default(false) else '' }}">
+<div class="screen player">
   <div class="player-backdrop" style="background-image:url('{{ track.cover }}')"></div>
   <div class="player-veil"></div>
-  <div class="screen-scroll">
-    {% include "partials/_statusbar.html" %}
 
-    <div class="player-top">
-      <a class="rnd-btn" href="/" aria-label="收起播放页">{{ icon('chevdown', 20) }}</a>
-      <div class="player-top-title">
-        <span>正在播放</span>
-        <small>{{ track.album|upper }}</small>
-      </div>
-      <button class="rnd-btn" type="button" aria-label="更多">{{ icon('ellipsis', 20) }}</button>
-    </div>
-
-    <div class="art-wrap">
-      <button class="art-flip" type="button" data-flip aria-pressed="false"
-              aria-label="翻到封面背面，查看这首歌的播放记录">
-        <span class="art-flip-inner">
-          <span class="face front">
-            <span class="art" style="background-image:url('{{ track.cover }}')"></span>
-            <span class="art-hint">点封面翻面</span>
-          </span>
-          <span class="face back">
-            <span class="art-back">
-              <span class="art-back-head">
-                <span class="art-back-title">这首歌的背面</span>
-                <span class="art-back-sub">{{ track.title }} · {{ track.artist }}</span>
+  <div class="player-layout">
+    <section class="player-left">
+      <div class="art-wrap">
+        <button class="art-flip" type="button" data-flip aria-pressed="false"
+                aria-label="翻到封面背面，查看这首歌的播放记录">
+          <span class="art-flip-inner">
+            <span class="face front">
+              <span class="art" style="background-image:url('{{ track.cover }}')"></span>
+              <span class="art-hint">点封面翻面</span>
+            </span>
+            <span class="face back">
+              <span class="art-back">
+                <span class="art-back-head">
+                  <span class="art-back-title">这首歌的背面</span>
+                  <span class="art-back-sub">{{ track.title }} · {{ track.artist }}</span>
+                </span>
+                <span class="art-back-rows">
+                  <span class="art-back-row"><span>播放次数</span><b>{{ back.plays }} 次</b></span>
+                  <span class="art-back-row"><span>第一次听</span><b>{{ back.first_text }}</b></span>
+                  <span class="art-back-row"><span>最近一次</span><b>{{ back.last_text }}</b></span>
+                  <span class="art-back-row"><span>累计时长</span><b>{{ back.total_text }}</b></span>
+                  <span class="art-back-row"><span>收藏</span><b data-back-fav>{{ '已收藏' if back.favorited else '未收藏' }}</b></span>
+                </span>
+                <span class="art-back-foot">不新增数据：把已经记下的播放行为翻回给你看。</span>
               </span>
-              <span class="art-back-rows">
-                <span class="art-back-row"><span>播放次数</span><b>{{ back.plays }} 次</b></span>
-                <span class="art-back-row"><span>第一次听</span><b>{{ back.first_text }}</b></span>
-                <span class="art-back-row"><span>最近一次</span><b>{{ back.last_text }}</b></span>
-                <span class="art-back-row"><span>累计时长</span><b>{{ back.total_text }}</b></span>
-                <span class="art-back-row"><span>收藏</span><b data-back-fav>{{ '已收藏' if back.favorited else '未收藏' }}</b></span>
-              </span>
-              <span class="art-back-foot">不新增数据：把已经记下的播放行为翻回给你看。</span>
             </span>
           </span>
-        </span>
-      </button>
-    </div>
-
-    <div class="np-meta">
-      <div>
-        <h1 class="np-title">{{ track.title }}</h1>
-        <p class="np-sub">{{ track.artist }} · {{ track.album }}</p>
+        </button>
       </div>
-      <button class="np-heart {{ 'is-fav' if favorite|default(false) else '' }}" type="button" data-fav="{{ track.id }}" aria-label="收藏">
-        {{ icon('heart', 20) }}
-      </button>
-    </div>
+      <p class="art-tip">点击封面翻面 · 背面是这首歌的真实播放记录</p>
+    </section>
 
-    <div class="np-progress">
-      <div class="np-track">
-        <div class="np-fill" style="width:{{ progress_pct|default(38) }}%"></div>
-        <div class="np-knob" style="left:{{ progress_pct|default(38) }}%"></div>
+    <section class="player-right">
+      <p class="eyebrow">正在播放 · {{ track.album|upper }}</p>
+      <h1 class="np-title">{{ track.title }}</h1>
+      <p class="np-sub">{{ track.artist }} · {{ track.album }}</p>
+
+      <div class="np-tags">
+        <span class="tag tag-accent">{{ track.audio|fmt_label }}</span>
+        <span class="tag">{{ track.genre }}</span>
+        <span class="tag">{{ track.bpm }} BPM</span>
       </div>
-      <div class="np-times">
-        <span data-time-current>{{ progress_sec|default(93)|mmss }}</span>
-        <span>{{ track.duration_sec|mmss }}</span>
-      </div>
-    </div>
 
-    <div class="np-controls">
-      <button class="np-side active" type="button" aria-label="随机播放">{{ icon('shuffle', 21) }}</button>
-      <a class="np-skip" href="/player/{{ prev_track.id }}" aria-label="上一首">{{ icon('prev', 30) }}</a>
-      <button class="np-play" type="button" data-player-toggle aria-label="播放 / 暂停">
-        <span class="ic-play">{{ icon('play', 30) }}</span>
-        <span class="ic-pause">{{ icon('pause', 30) }}</span>
-      </button>
-      <a class="np-skip" href="/player/{{ next_track.id }}" aria-label="下一首">{{ icon('next', 30) }}</a>
-      <button class="np-side" type="button" aria-label="循环播放">{{ icon('repeat', 21) }}</button>
-    </div>
-
-    <div class="np-glass-row">
-      <button class="glass-pill" type="button">{{ icon('lyrics', 16) }}<span>歌词</span></button>
-      <button class="glass-pill" type="button">{{ icon('airplay', 17) }}<span>设备</span></button>
-      <button class="glass-pill" type="button">{{ icon('queue', 16) }}<span>队列</span></button>
-    </div>
-
-    <div class="monet-card">
-      <div class="monet-card-head">
-        <span class="monet-logo">{{ icon('sparkles', 15) }}</span>
-        <div>
-          <strong>莫奈取色 · 深色调色板</strong>
-          <small>由《{{ track.title }}》封面实时提取 · 种子色 {{ seed_hex }}</small>
+      <div class="np-progress">
+        <div class="np-track" data-seek role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+          <div class="np-fill" style="width:0%"></div>
+          <div class="np-knob" style="left:0%"></div>
+        </div>
+        <div class="np-times">
+          <span data-time-current>0:00</span>
+          <span>{{ track.duration_sec|mmss }}</span>
         </div>
       </div>
-      <div class="swatches">
-        {% for hexv in swatch_hexes %}
-        <div class="swatch"><i style="background: {{ hexv }}"></i><span>{{ hexv }}</span></div>
-        {% endfor %}
+
+      <div class="np-controls">
+        <a class="np-skip" href="/player/{{ prev_track.id }}" aria-label="上一首">{{ icon('prev', 26) }}</a>
+        <button class="np-play" type="button" data-player-toggle aria-label="播放 / 暂停">
+          <span class="ic-play">{{ icon('play', 28) }}</span>
+          <span class="ic-pause">{{ icon('pause', 28) }}</span>
+        </button>
+        <a class="np-skip" href="/player/{{ next_track.id }}" aria-label="下一首">{{ icon('next', 26) }}</a>
+        <button class="np-heart {{ 'is-fav' if favorite|default(false) else '' }}" type="button" data-fav="{{ track.id }}" aria-label="收藏">
+          {{ icon('heart', 20) }}
+        </button>
       </div>
-    </div>
+
+      <div class="monet-card">
+        <div class="monet-card-head">
+          <span class="monet-logo">{{ icon('sparkles', 15) }}</span>
+          <div>
+            <strong>莫奈取色 · 深色调色板</strong>
+            <small>由《{{ track.title }}》封面实时提取 · 种子色 {{ seed_hex }}</small>
+          </div>
+        </div>
+        <div class="swatches">
+          {% for hexv in swatch_hexes %}
+          <div class="swatch"><i style="background: {{ hexv }}"></i><span>{{ hexv }}</span></div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <a class="back-link" href="/library">{{ icon('arrow-left', 15) }}<span>返回资料库</span></a>
+    </section>
   </div>
 </div>

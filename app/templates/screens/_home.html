@@ -1,59 +1,91 @@
 {% from "partials/_icons.html" import icon %}
-<div class="screen home theme-{{ theme_slug }} {{ 'is-playing' if preview_mode|default(false) else '' }}">
-  <div class="screen-bg"></div>
-  <div class="screen-scroll">
-    {% include "partials/_statusbar.html" %}
+<div class="screen home">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">{{ today_label }}</p>
+      <h1 class="large-title">现在就听</h1>
+    </div>
+    <form class="search-box" action="/library" method="get" role="search">
+      {{ icon('search', 17) }}
+      <input type="search" name="q" placeholder="搜索歌曲、艺人、专辑、流派" aria-label="搜索曲库" autocomplete="off">
+      <button type="submit">搜索</button>
+    </form>
+  </header>
 
-    <header class="home-head">
-      <div>
-        <p class="eyebrow">{{ today_label }}</p>
-        <h1 class="large-title">现在就听</h1>
+  <div class="home-grid">
+    <div class="home-main">
+      <div class="section-head">
+        <h2>最近播放</h2>
+        <a class="more" href="/library">全部曲库 {{ icon('arrow-right', 14) }}</a>
       </div>
-      <div class="avatar" aria-hidden="true">橘</div>
-    </header>
+      <div class="recent-row">
+        {% for t in recent %}
+        <a class="album-card" href="/player/{{ t.id }}">
+          <div class="album-art" style="background-image:url('{{ t.cover }}')">
+            <span class="play-badge">{{ icon('play', 15) }}</span>
+          </div>
+          <p class="album-name">{{ t.title }}</p>
+          <p class="album-artist">{{ t.artist }} · {{ t.audio|fmt_label }}</p>
+        </a>
+        {% endfor %}
+      </div>
 
-    <div class="search-pill">{{ icon('search', 17) }}<span>搜索歌曲、艺人、专辑</span></div>
-
-    <div class="monet-chip">
-      <i style="background: var(--seed)"></i><span>莫奈取色</span><span class="arrow">·</span>
-      <span>跟随《{{ theme_track }}》封面</span>
+      <div class="section-head">
+        <h2>为你推荐</h2>
+        <span class="pill-tag">AI 精选</span>
+      </div>
+      <div class="list-card">
+        {% for item in recommended %}
+        {% set t = item.track %}
+        <a class="track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+          <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
+          <div class="track-main">
+            <div class="track-title">{{ t.title }}</div>
+            <div class="track-sub">{{ t.artist }} · {{ item.reason }}</div>
+          </div>
+          <span class="fmt-chip">{{ t.audio|fmt_label }}</span>
+          <span class="track-dur">{{ t.duration_sec|mmss }}</span>
+          <span class="play-dot">{{ icon('play', 13) }}</span>
+        </a>
+        {% endfor %}
+      </div>
     </div>
 
-    <div class="section-head">
-      <h2>最近播放</h2>
-      <a class="more" href="/library">全部</a>
-    </div>
-    <div class="recent-row">
-      {% for t in recent %}
-      <a class="album-card" href="/player/{{ t.id }}">
-        <div class="album-art" style="background-image:url('{{ t.cover }}')">
-          <span class="play-badge">{{ icon('play', 13) }}</span>
+    <aside class="home-side">
+      <section class="monet-card">
+        <div class="monet-card-head">
+          <span class="monet-logo">{{ icon('sparkles', 16) }}</span>
+          <div>
+            <strong>莫奈取色</strong>
+            <small>跟随《{{ theme_track }}》封面实时提取 · 种子色 {{ seed_hex }}</small>
+          </div>
         </div>
-        <p class="album-name">{{ t.title }}</p>
-        <p class="album-artist">{{ t.artist }}</p>
-      </a>
-      {% endfor %}
-    </div>
-
-    <div class="section-head">
-      <h2>为你推荐</h2>
-      <span class="pill-tag">AI 精选</span>
-    </div>
-    <div class="list-card">
-      {% for item in recommended %}
-      {% set t = item.track %}
-      <a class="track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
-        <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
-        <div class="track-main">
-          <div class="track-title">{{ t.title }}</div>
-          <div class="track-sub">{{ t.artist }} · {{ item.reason }}</div>
+        <div class="swatches">
+          {% for hexv in swatches %}
+          <div class="swatch">
+            <i style="background: {{ hexv }}"></i>
+            <span>{{ hexv }}</span>
+          </div>
+          {% endfor %}
         </div>
-        <span class="track-dur">{{ t.duration_sec|mmss }}</span>
-        <span class="play-dot">{{ icon('play', 13) }}</span>
+        <p class="monet-tip">每次切歌，界面的主色、卡片、进度条都会从当前封面重新取色，而不是写死一套主题。</p>
+      </section>
+
+      <a class="card now-card" href="/player/{{ now_playing.id }}">
+        <span class="now-cover" style="background-image:url('{{ now_playing.cover }}')"></span>
+        <span class="now-main">
+          <small>正在播放</small>
+          <strong>{{ now_playing.title }}</strong>
+          <em>{{ now_playing.artist }} · {{ now_playing.audio|fmt_label }}</em>
+        </span>
+        <span class="now-go">{{ icon('play', 15) }}</span>
       </a>
-      {% endfor %}
-    </div>
+
+      <section class="card quick-card">
+        <h3>本地无损曲库</h3>
+        <p>支持上传 FLAC / WAV / AIFF / ALAC / APE / WavPack，保存在本机 <b>data/music</b>，离线也能听。</p>
+        <a class="ghost-btn" href="/library">{{ icon('upload', 16) }}<span>去上传无损音乐</span></a>
+      </section>
+    </aside>
   </div>
-  {% include "partials/_miniplayer.html" %}
-  {% set active = 'home' %}{% include "partials/_tabbar.html" %}
 </div>
