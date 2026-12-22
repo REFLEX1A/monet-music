@@ -131,3 +131,20 @@ def test_player_page_has_flip_back_card():
     assert "播放次数" in html and "累计时长" in html
     # 背面数字来自真实播放记录，不是写死的占位
     assert "次</b>" in html
+
+
+def test_pwa_manifest_and_icons_for_phone_home_screen():
+    """手机“添加到主屏幕”所需资源：manifest、图标、iOS meta 都能访问。"""
+    with TestClient(app) as client:
+        home = client.get("/")
+        assert 'rel="manifest"' in home.text
+        assert "apple-mobile-web-app-capable" in home.text
+        assert "/static/icons/apple-touch-icon.png" in home.text
+        manifest = client.get("/static/manifest.json")
+        assert manifest.status_code == 200
+        data = manifest.json()
+        assert data["short_name"] == "莫奈音乐"
+        assert data["display"] == "standalone"
+        for icon in data["icons"]:
+            res = client.get(icon["src"])
+            assert res.status_code == 200 and len(res.content) > 1000

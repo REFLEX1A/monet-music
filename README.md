@@ -14,6 +14,7 @@
 | `preview/player.png` | 播放页 · 莫奈取色（青黛深色） |
 | `preview/flip-front.png` / `flip-back.png` | 播放页封面翻面：正面封面 / 背面播放记录（“看不见的背面”） |
 | `preview/report.png` | 听歌报告 · 莫奈取色（罗兰亮色） |
+| `preview/phone-home.png` | 手机视口（390×844）下的首页，全屏适配 |
 | `preview/board.html` | 上述设计稿的独立 HTML（图片已内联，可直接双击打开） |
 
 ## 快速开始（Windows）
@@ -29,6 +30,18 @@ run.bat
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
 运行测试：`python -m pytest -q`。重新导出预览：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`）。
+
+## 手机访问（同一 Wi-Fi，免安装）
+
+手机是「显示端」，Python 服务仍跑在电脑上（不提供 APK）：
+
+```bat
+run.bat --lan
+```
+
+窗口会打印本机局域网地址（形如 `http://192.168.x.x:8000/`），手机连**同一个 Wi-Fi** 后用浏览器打开即可。
+打不开时依次检查：手机与电脑是否同一 Wi-Fi（校园网常隔离设备，可改用手机热点让电脑连接）；首次启动 Windows 防火墙弹窗要点「允许访问」；或 `run.bat --lan --port 8010` 换端口。
+页面已适配窄屏（≤480px 全屏），并带 `manifest.json` 与图标，可在手机浏览器里「添加到主屏幕」，从图标全屏打开。
 
 ## 导入本地音乐
 
