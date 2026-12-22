@@ -10,3 +10,6 @@ preview/_*
 data/music/*
 !data/music/.gitkeep
 static/covers/imp-*
+
+# WorkBuddy 预览元数据
+*.miora
