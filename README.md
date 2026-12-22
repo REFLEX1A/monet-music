@@ -24,7 +24,8 @@ python scripts/seed_demo.py
 run.bat
 ```
 
-或手动启动：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，浏览器打开 <http://127.0.0.1:8000>。
+或手动启动：`python run.py`（与双击 `run.bat` 等价，服务就绪后自动打开浏览器；支持 `--port 8010` 换端口、`--no-browser` 不开浏览器；端口被别的程序占用会给出提示）。
+也可直接用 uvicorn：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，再打开 <http://127.0.0.1:8000>。
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
 运行测试：`python -m pytest -q`。重新导出预览：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`）。
