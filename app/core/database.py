@@ -34,13 +34,12 @@ CREATE TABLE IF NOT EXISTS favorites (
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
-CREATE TABLE IF NOT EXISTS ai_playlists (
-    id         INTEGER PRIMARY KEY,
-    prompt     TEXT NOT NULL,
-    name       TEXT NOT NULL,
-    intro      TEXT,
-    track_ids  TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS track_analyses (
+    track_id   INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
     engine     TEXT NOT NULL,
+    model      TEXT NOT NULL DEFAULT '',
+    signature  TEXT NOT NULL,
+    result     TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

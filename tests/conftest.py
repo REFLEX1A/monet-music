@@ -15,9 +15,20 @@ if str(ROOT) not in sys.path:
 
 import pytest  # noqa: E402
 
+from app.core import config  # noqa: E402
+from app.core import config  # noqa: E402
 from app.services import seed  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _ensure_demo_database():
     seed.ensure_seeded()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_ai_config(monkeypatch, tmp_path):
+    """测试不读取本机真实的 API 配置，也不写入 data/ai_config.json。"""
+    monkeypatch.setattr(config, "AI_CONFIG_PATH", tmp_path / "ai_config.json")
+    monkeypatch.setattr(config, "AI_BASE_URL", "")
+    monkeypatch.setattr(config, "AI_API_KEY", "")
+    monkeypatch.setattr(config, "AI_MODEL", "")

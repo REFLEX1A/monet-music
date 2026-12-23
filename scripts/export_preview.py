@@ -24,7 +24,7 @@ SHOTS = [
     ("flip-back.png", "封面翻面 · 这首歌的背面", "真实播放记录聚合 · 不新增表", False),
     ("library.png", "资料库 · 任意格式上传", "MP3 / FLAC / WAV / M4A / AIFF / WMA …", False),
     ("report.png", "听歌报告 · 本周回顾", "周聚合 · 环比 · 每日分布 · AI 小结", False),
-    ("ai.png", "AI 电台 · 自然语言选歌", "LLM + Pydantic 校验 + 规则兜底", True),
+    ("ai.png", "歌曲分析 · 接入 API 的歌曲解读", "元数据 + 内嵌歌词 · LLM + Pydantic 校验 · 本地规则兜底", True),
 ]
 
 BOARD_CSS = """
@@ -133,7 +133,7 @@ def build_board() -> str:
         <span class="b-badge">SQLite 曲库与播放事件</span>
         <span class="b-badge">Pillow 封面取色 + 对比度保障</span>
         <span class="b-badge">任意格式上传 · 必要时 ffmpeg 转 FLAC</span>
-        <span class="b-badge">LLM 结构化输出 + 规则兜底</span>
+        <span class="b-badge">AI 歌曲分析 · LLM 结构化输出 + 本地规则兜底</span>
         <span class="b-badge">apple-design skill · Apple HIG</span>
       </div>
     </div>
@@ -144,7 +144,7 @@ def build_board() -> str:
   </header>
   <section class="b-grid">{''.join(slots)}</section>
   <footer class="b-foot">
-    <span><b>一 0.4</b> · 首页 / 播放 / 资料库 / AI 电台 / 听歌报告 · 桌面端 1440px 实机截图</span>
+    <span><b>一 0.5</b> · 首页 / 播放 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440px 实机截图</span>
     <span>演示曲《無能》版权归原作者所有，仅作课程演示 · 界面截图为真实渲染</span>
   </footer>
 </div>

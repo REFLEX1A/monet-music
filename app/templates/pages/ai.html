@@ -1,8 +1,8 @@
 {% extends "pages/_base.html" %}
-{% block title %}AI 电台 · 一{% endblock %}
+{% block title %}歌曲分析 · 一{% endblock %}
 {% block screen %}{% include "screens/_ai.html" %}{% endblock %}
 {% block data %}
 <script>
-window.MONET = { page: 'ai', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }}, aiModel: {{ ai_model|tojson }} };
+window.MONET = { page: 'ai', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }}, aiEnabled: {{ ai_enabled|tojson }}, aiModel: {{ ai_model|tojson }} };
 </script>
 {% endblock %}

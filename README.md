@@ -1,7 +1,7 @@
 # 一 · 本地音乐播放器
 
 > 《数据科学与人工智能》结课作品 · 单人项目
-> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带 **AI 精选电台** 与 **听歌报告**。
+> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带 **可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
 
 ![预览](preview/board.png)
 
@@ -15,7 +15,7 @@
 | `preview/flip-front.png` / `flip-back.png` | 播放页封面翻面：正面封面 / 背面播放记录（“看不见的背面”） |
 | `preview/library.png` | 资料库 · 任意格式上传区与曲目表 |
 | `preview/report.png` | 听歌报告 · 本周回顾 |
-| `preview/ai.png` | AI 电台 |
+| `preview/ai.png` | 歌曲分析（AI，本地规则预览） |
 
 ## 快速开始（Windows）
 
@@ -28,7 +28,7 @@ run.bat
 也可直接用 uvicorn：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，再打开 <http://127.0.0.1:8000>。
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
-运行测试：`python -m pytest -q`（共 26 项）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
+运行测试：`python -m pytest -q`（共 28 项）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
 
 ## 演示曲
 
@@ -53,7 +53,7 @@ run.bat
 | ALAC（.m4a）、AIFF、APE、WavPack、WMA、MKA、AC-3、TTA 等 ffmpeg 能解码的格式 | 解码后无损封进 FLAC | 解码出的 PCM 逐位保留，不产生二次有损；产物按源文件内容哈希命名（`原名-<sha256[:8]>.flac`），重复上传天然幂等；内嵌封面用 mutagen 补写进 FLAC |
 | 不是音频或文件损坏 | 返回失败原因 | 不写库、不留残留文件（含 `.uploading/*.part`） |
 
-- 单文件上限 300 MB；上传后自动读取标签（标题 / 歌手 / 专辑 / 流派 / BPM；ID3、MP4、Vorbis、APEv2、ASF 等容器均支持）、抽取内嵌封面（没有则生成抽象渐变封面）、推断氛围标签、写入 SQLite，并**为该曲重算封面取色、重写 `static/css/themes.css`**，立刻出现在曲库并可用于 AI 电台。
+- 单文件上限 300 MB；上传后自动读取标签（标题 / 歌手 / 专辑 / 流派 / BPM；ID3、MP4、Vorbis、APEv2、ASF 等容器均支持）、抽取内嵌封面（没有则生成抽象渐变封面）、推断氛围标签、写入 SQLite，并**为该曲重算封面取色、重写 `static/css/themes.css`**，立刻出现在曲库并可用于 AI 歌曲分析。
 - 转码依赖 ffmpeg：优先用环境变量 `MONET_FFMPEG` 或 PATH 里的 `ffmpeg`，没有就用 `imageio-ffmpeg` 自带的二进制（已写进 `requirements.txt`）。只上传浏览器原生格式时完全不需要 ffmpeg；需要转码却没有 ffmpeg 时会给出明确的失败原因。
 - 原生格式：同名同内容重复上传 = 更新元数据（保留播放记录与收藏）；同名不同内容 = 新文件加短哈希后缀，不覆盖旧文件。
 - 上传完成自动刷新页面，并把每个文件的结果（新增 / 已更新 / 失败原因）显示在上传区下方；转码的文件会标注“源格式 → FLAC（浏览器不能直接播放，已自动转码）”。
@@ -82,17 +82,17 @@ python scripts/import_music.py --dry-run                    :: 只预览，不�
 
 | 路由 | 页面 | 关键能力 |
 |---|---|---|
-| `/` | 首页 | 大标题、搜索框（跳到资料库筛选）、最近播放、为你推荐（AI 精选）、封面取色色板卡、当前播放卡、上传音乐入口 |
+| `/` | 首页 | 大标题、搜索框（跳到资料库筛选）、最近播放、为你推荐（曲库推荐）、封面取色色板卡、当前播放卡、上传音乐入口 |
 | `/player/{id}` | 播放页 | 大封面与**翻面卡**（播放次数 / 第一次听 / 最近一次 / 累计时长 / 收藏，聚合自 `play_events`、`favorites`）、可点击定位的进度条、上一首/下一首/收藏、**封面取色色板卡片** |
 | `/library` | 资料库 | **拖拽 / 点选上传任意格式音乐**（进度与逐文件结果）、曲目表（专辑 / 流派 / BPM / 时长 / 格式标签）、关键词筛选（`?q=`） |
-| `/ai` | AI 电台 | 自然语言 → 歌单（最多 4 首 + 理由；单曲演示库时返回 1 首）；LLM 结构化输出，失败自动降级规则引擎 |
+| `/ai` | 歌曲分析（AI） | 选一首歌 → 读取元数据、BPM 与内嵌歌词 → 大模型输出结构化分析（风格 / 情绪 / 能量 / 主题 / 歌词解读 / 编曲听感 / 适合场景 / 亮点 / 风格参考），经 Pydantic 校验并缓存；未配置 API 或调用失败时自动降级本地规则；页面内「API 设置」可直接配置接口 |
 | `/report` | 听歌报告 | 周聆听时长与环比、7 日柱状图、最常听艺人、单曲循环、关键词、AI 小结 |
 
 全局：左侧玻璃侧栏（当前页高亮）+ 底部**悬浮玻璃播放坞**（封面 / 标题 / 上一首 / 播放暂停 / 下一首 / 可点击定位进度条 / 音量记忆）；空格键播放/暂停。`theme-{slug}` 类挂在 `.app` 根节点，整屏（含侧栏与播放坞）一起切换到该封面的强调色；中性色始终使用 Apple 语义色板，明暗外观跟随系统（`prefers-color-scheme`），不提供应用内明暗开关。
 
 静态挂载：`/static`（界面资源、演示曲与封面）、`/media`（`data/music` 下的本地音频，Starlette FileResponse 支持 Range → 206）。
 
-REST API：`GET /api/tracks`、`POST /api/tracks/upload`（multipart，字段名 `files`）、`GET /api/tracks/{id}/palette`、`POST /api/player/play`、`POST /api/favorites/{id}`、`GET /api/report/weekly`、`POST /api/ai/playlist`、`GET /api/health`。
+REST API：`GET /api/tracks`、`POST /api/tracks/upload`（multipart，字段名 `files`）、`GET /api/tracks/{id}/palette`、`POST /api/player/play`、`POST /api/favorites/{id}`、`GET /api/report/weekly`、`POST /api/ai/analyze`（`{track_id, force?}`）、`GET /api/ai/analysis/{track_id}`、`GET|POST /api/ai/config`、`GET /api/health`。
 
 ## 技术架构（框架）
 
@@ -102,7 +102,7 @@ monet-music/
 │   ├── main.py                 # FastAPI 入口、5 个页面路由、模板上下文与过滤器
 │   ├── api/routes.py           # REST API（Pydantic 校验 + 任意格式上传接口）
 │   ├── core/
-│   │   ├── config.py           # 路径 + .env（AI 接口配置）
+│   │   ├── config.py           # 路径 + .env + 页面保存的 AI 接口配置（data/ai_config.json）
 │   │   └── database.py         # SQLite 建表与连接（标准库 sqlite3）
 │   ├── services/
 │   │   ├── palette.py          # ★ 封面取色：封面 → 种子色 → 明/暗语义色 + 强调色（含 WCAG 对比度拟合）
@@ -110,21 +110,21 @@ monet-music/
 │   │   ├── seed.py             # 演示数据：曲库、播放事件、收藏（单曲演示库）
 │   │   ├── library.py          # 曲目查询 / 最近播放 / 播放事件 / 收藏 / 翻面卡聚合
 │   │   ├── analytics.py        # 听歌报告：周聚合、环比、关键词、AI 小结
-│   │   ├── ai_dj.py            # AI 电台：LLM（Pydantic 校验）+ 规则引擎兜底
+│   │   ├── song_analysis.py    # AI 歌曲分析：读歌词/特征 → LLM（Pydantic 校验）+ 本地规则兜底 + SQLite 缓存
 │   │   ├── importer.py         # 导入核心：读标签 / 封面 / 氛围推断 / 内容判定 / ffmpeg 转 FLAC / register_track
 │   │   └── uploads.py          # 网页上传：任意格式 → 原生直存或转 FLAC → 登记
 │   └── templates/              # Jinja2 多页面模板（pages / screens / partials）
 ├── static/
-│   ├── css/desktop.css         # Apple HIG 语义色 + Liquid Glass 功能层 + 莫奈强调色覆盖变量
+│   ├── css/desktop.css         # Apple HIG 语义色 + Liquid Glass 功能层 + 主题强调色变量
 │   ├── css/themes.css          # 自动生成：每个封面主题的亮色块 + 暗色媒体查询块
-│   ├── js/app.js               # 播放内核、播放条、进度拖动、音量、收藏、翻面、AI、上传
+│   ├── js/app.js               # 播放内核、播放条、进度拖动、音量、收藏、翻面、歌曲分析、上传
 │   ├── audio/wu-neng.mp3       # 演示曲《無能》
 │   ├── covers/wu-neng.jpg      # 《無能》封面（取自 MP3 内嵌封面）
 │   ├── icons/  manifest.json   # 图标（黑底白字“一”）与 PWA 清单
 ├── scripts/                    # seed_demo.py / import_music.py（命令行入口）/ export_preview.py（预览板）
 ├── tests/                      # test_core / test_import_music / test_upload / test_run
 ├── preview/                    # 桌面端截图与视觉预览板
-└── data/                       # SQLite、palettes.json、music/（上传/导入的音频）
+└── data/                       # SQLite、palettes.json、ai_config.json（本机 API 配置）、music/（上传/导入的音频）
 ```
 
 ### 1) 封面取色（`app/services/palette.py`）
@@ -154,11 +154,36 @@ monet-music/
 5. `importer.register_track()` 读标签 / 抽封面 / 写库 → `refresh_palettes()` 重写主题 CSS；
 6. 返回每个文件的 `{file, status: added|updated|failed, title, artist, format, source_format, transcoded, track_id, error}`；失败的文件会清理落盘残留，不影响同批其他文件。
 
-### 4) AI 电台（`app/services/ai_dj.py`）
+### 4) AI 歌曲分析（`app/services/song_analysis.py`）
 
-- 配置 `.env` 后调用 OpenAI 兼容大模型，要求返回严格 JSON，经 **Pydantic**（`AIPlaylist`）校验、过滤不存在的曲目 id；
-- 未配置 / 超时 / 解析失败 → 自动降级本地规则引擎（氛围标签 3 分 + BPM 区间 2 分 + 关键词 1 分），离线可演示；
-- 选型理由：取色、统计等「算数」交给规则与公式，非结构化理解与推荐文案交给 LLM，各司其职。
+**功能**：在「歌曲分析」页（`/ai`）选一首歌，读取它的元数据（歌名 / 艺人 / 专辑 / 流派 / BPM / 时长 / 氛围标签）与**内嵌歌词**（ID3 `USLT`、MP4 `©lyr`、Vorbis `LYRICS`、ASF `WM/Lyrics`；自动去掉 LRC 时间戳），交给大模型输出结构化解读：一句话总评、风格、情绪、能量值（1–10）、主题标签、歌词解读、编曲与听感、适合场景、亮点、风格参考；结果经 Pydantic（`SongAnalysis`）校验后写入 SQLite `track_analyses` 表缓存。
+
+**接入 API（两种方式，任选其一）**：
+
+1. **页面里配置（推荐）**：打开 `/ai` → 右上角「API 设置」→ 填 Base URL、模型、API Key → 保存。配置写入本机 `data/ai_config.json`（已加入 `.gitignore` 不会进仓库）；API Key 不回显，留空保存表示保持原 Key；「清除配置」会删除该文件并回退 `.env`。支持任意 OpenAI 兼容的 `/chat/completions` 接口，例如：
+
+   | 平台 | Base URL | 模型示例 |
+   |---|---|---|
+   | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+   | 通义千问（DashScope 兼容模式） | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+   | 智谱开放平台 | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
+   | 月之暗面 Kimi | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
+   | 本地 Ollama | `http://127.0.0.1:11434/v1` | `qwen2.5:7b`（Key 随便填一个非空值即可） |
+
+2. **`.env` / 环境变量**：在项目根目录 `.env` 写入 `MONET_AI_BASE_URL`、`MONET_AI_API_KEY`、`MONET_AI_MODEL`（进程环境变量优先加载，`.env` 不覆盖已有环境变量）；页面保存的配置优先于 `.env`。
+
+**两级策略**：
+
+- 配置了接口 → 调用大模型（`temperature 0.4`、超时 40s），提示词要求只输出 JSON 且“资料不足时明确说明，不编造发行时间、奖项、销量、榜单”；`_extract_json()` 去掉 markdown 代码块，`_coerce()` 宽松清洗（截断超长字段、夹紧能量值、把字符串标签拆成列表）后再用 `SongAnalysis` 严格校验；返回 `engine: "llm"` 与模型名；
+- 未配置 / 超时 / 非 JSON / 校验失败 → **任何异常都降级**为本地规则分析（`engine: "local"`，`fallback_reason: "llm_unavailable"`）：只依据 BPM 分档能量、氛围标签、时长与歌词表层统计（行数、语种、重复句、感叹/疑问句数），**不做语义编造**，页面明确标注“本地规则”。
+
+**缓存与隐私**：
+
+- 缓存键是曲目特征指纹 `signature`（标题 / 艺人 / 专辑 / 流派 / BPM / 时长 / 氛围标签 / 歌词哈希）；曲目信息或歌词变化后旧缓存自动失效；`POST /api/ai/analyze {force: true}` 强制重新分析；
+- 页面首屏：有缓存显示缓存，没有缓存就即时算一份本地规则预览（不落库、不调用 API，不产生费用）；点击「用 API 分析 / 重新分析」才真正请求接口。已缓存 LLM 结果时，未配置 API 也会直接读缓存；
+- 发给模型的只有**文本特征**（元数据 + 内嵌歌词），**不发送音频文件**；API Key 只存在本机，`GET /api/ai/config` 只返回 `has_api_key` 布尔值。
+
+**选型理由**：取色、BPM、时长、播放次数等「算数」交给规则与公式；歌词意象、风格情绪这类非结构化理解交给 LLM，并校验结构、记录 `engine/model/fallback_reason`，让“这次是不是 AI”写得明明白白。
 
 ### 5) 听歌报告（`app/services/analytics.py`）
 
@@ -170,10 +195,10 @@ monet-music/
 |---|---|
 | 使用 Python、完整工程项目 | FastAPI + SQLite + Jinja2 + 服务分层 + 测试 + 一键启动 |
 | 场景真实 | 个人日常听歌 + 本地曲库管理 + 听歌数据回顾 |
-| AI 模型/平台选型 | LLM 歌单生成 + 规则兜底；Pillow 取色算法；讲清“为什么不用 AI 算数” |
+| AI 模型/平台选型 | 歌曲分析：OpenAI 兼容 LLM 结构化输出 + 本地规则兜底；Pillow 取色算法配对比度拟合；讲清“为什么不用 AI 算数” |
 | 数据来源与合规 | 播放事件为演示生成（虚构、无个人信息）；演示曲《無能》为用户提供、仅作课程演示，版权归原作者；界面图标与默认封面由程序生成 |
 | 可本地运行 | `run.bat` 一键启动；断网/无 Key 正常演示 |
-| AIGC 声明 | 界面图标与默认封面为程序绘制；演示曲为真实音乐作品（非 AIGC）；文档/说明按“部分 AI 生成”标注 |
+| AIGC 声明 | 界面图标与默认封面为程序绘制；演示曲为真实音乐作品（非 AIGC）；歌曲分析在未配置 API 时使用本地规则，不调用任何大模型；文档/说明按“部分 AI 生成”标注 |
 
 ## 已知边界（后续可做）
 
@@ -181,7 +206,7 @@ monet-music/
 - 转码依赖 ffmpeg（`imageio-ffmpeg` 自带）；未安装时非原生格式（ALAC / AIFF / APE / WavPack / WMA 等）会给出明确失败原因，原生格式不受影响。上传为单请求内串行处理、单文件 ≤300 MB，不适合超大批量导入（大批量用命令行）。
 - 转码只保留解码后的 PCM 与标签/封面，不保留原容器；有损格式（如 WMA）转成 FLAC 后体积会明显变大。
 - 应用没有登录与权限控制，设计为**本机单人使用**；不要直接暴露到公网。
-- AI 电台默认走规则引擎；配置 `.env` 后可切换 LLM，需按提供方文档确认模型名与网络；单曲演示库时 AI 电台只能推荐这 1 首。
+- 歌曲分析默认走本地规则；在页面「API 设置」或 `.env` 配置 OpenAI 兼容接口（Base URL / API Key / 模型）后由大模型解读，需按提供方文档确认模型名与网络，调用费用由提供方按 token 计费；模型可能出错或产生不准确解读，结果仅供参考，页面同时保留本地规则结果可对照；分析质量受歌词是否内嵌与元数据完整度影响（《無能》内嵌日文歌词 38 行、无流派标签）。
 - 演示播放记录为脚本生成的虚构数据（单曲 143 次、周 77 次），自己点播放或上传新歌后会继续变化。
 
 ## 数据与声明

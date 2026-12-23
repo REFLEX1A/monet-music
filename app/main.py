@@ -1,4 +1,4 @@
-"""FastAPI 应用入口：多页面路由（首页 / 播放页 / 资料库 / 报告 / AI 电台）+ REST API。"""
+"""FastAPI 应用入口：多页面路由（首页 / 播放页 / 资料库 / 报告 / 歌曲分析）+ REST API。"""
 from __future__ import annotations
 
 import json
@@ -13,13 +13,12 @@ from fastapi.templating import Jinja2Templates
 
 from .api.routes import router as api_router
 from .core import config
-from .services import ai_dj, analytics, demo_assets, library, palette, seed
+from .services import analytics, demo_assets, library, palette, seed, song_analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
 
 WEEKDAYS_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-DEFAULT_AI_PROMPT = "夜晚睡前放松"
 
 
 def _mmss(seconds) -> str:
@@ -178,30 +177,27 @@ def report_context() -> dict:
     }
 
 
-def ai_context(prompt: str | None = None) -> dict:
-    prompt = (prompt or DEFAULT_AI_PROMPT).strip()[:80] or DEFAULT_AI_PROMPT
-    playlist = ai_dj.recommend_playlist(prompt)
-    by_id = {t["id"]: t for t in library.all_tracks()}
-    items = [
-        {
-            "id": tid,
-            "title": by_id[tid]["title"],
-            "artist": by_id[tid]["artist"],
-            "cover": by_id[tid]["cover"],
-            "reason": playlist["reasons"].get(str(tid), ""),
-        }
-        for tid in playlist["track_ids"]
-        if tid in by_id
-    ]
+def ai_context(track_id: int | None = None) -> dict:
+    """歌曲分析页：首屏展示已缓存的分析；没有缓存时即时给一份本地规则预览（不调用 API）。"""
+    tracks = library.all_tracks()
     now = _now_playing()
+    selected = None
+    if track_id is not None:
+        selected = library.get_track(track_id)
+    if selected is None:
+        selected = now or (tracks[0] if tracks else None)
+    analysis = song_analysis.preview(selected) if selected else None
+    settings = config.get_ai_settings()
     return {
-        "prompt": prompt,
-        "playlist": playlist,
-        "items": items,
-        "ai_enabled": config.AI_ENABLED,
-        "ai_model": config.AI_MODEL or "—",
-        "now_playing": now,
-        "theme_slug": _theme_slug(),
+        "tracks": tracks,
+        "selected": selected,
+        "analysis": analysis,
+        "ai_enabled": settings["enabled"],
+        "ai_model": settings["model"] or "—",
+        "ai_base_url": settings["base_url"],
+        "ai_source": settings["source"],
+        "now_playing": now or selected,
+        "theme_slug": _theme_slug(selected["slug"] if selected else None),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
     }
@@ -215,7 +211,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.5.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -247,5 +243,5 @@ def page_report(request: Request):
 
 
 @app.get("/ai", response_class=HTMLResponse)
-def page_ai(request: Request, q: str | None = None):
-    return templates.TemplateResponse(request, "pages/ai.html", ai_context(q))
+def page_ai(request: Request, track_id: int | None = None):
+    return templates.TemplateResponse(request, "pages/ai.html", ai_context(track_id))

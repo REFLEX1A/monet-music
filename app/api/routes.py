@@ -1,11 +1,11 @@
-"""REST API：曲库、取色、播放事件、收藏、周报、AI 歌单。"""
+"""REST API：曲库、取色、播放事件、收藏、周报、歌曲分析（AI）。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ..core import config
-from ..services import ai_dj, analytics, library, palette, uploads
+from ..services import analytics, library, palette, song_analysis, uploads
 
 router = APIRouter()
 
@@ -14,8 +14,28 @@ class PlayIn(BaseModel):
     track_id: int
 
 
-class PromptIn(BaseModel):
-    prompt: str = Field(default="", max_length=120)
+class AnalyzeIn(BaseModel):
+    track_id: int
+    force: bool = False
+
+
+class AIConfigIn(BaseModel):
+    base_url: str = Field(default="", max_length=300)
+    api_key: str = Field(default="", max_length=300)
+    model: str = Field(default="", max_length=120)
+    clear: bool = False
+
+
+def _ai_config_public() -> dict:
+    """返回给前端的接口配置：API Key 只返回是否已设置，不回显明文。"""
+    s = config.get_ai_settings()
+    return {
+        "enabled": s["enabled"],
+        "base_url": s["base_url"],
+        "model": s["model"],
+        "has_api_key": bool(s["api_key"]),
+        "source": s["source"],
+    }
 
 
 def _cover_abs(track: dict):
@@ -24,7 +44,8 @@ def _cover_abs(track: dict):
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok", "ai_enabled": config.AI_ENABLED}
+    settings = config.get_ai_settings()
+    return {"status": "ok", "ai_enabled": settings["enabled"], "ai_model": settings["model"]}
 
 
 @router.get("/tracks")
@@ -83,19 +104,38 @@ def weekly_report() -> dict:
     return analytics.weekly_report()
 
 
-@router.post("/ai/playlist")
-def ai_playlist(body: PromptIn) -> dict:
-    result = ai_dj.recommend_playlist(body.prompt)
-    by_id = {t["id"]: t for t in library.all_tracks()}
-    result["items"] = [
-        {
-            "id": tid,
-            "title": by_id[tid]["title"],
-            "artist": by_id[tid]["artist"],
-            "cover": by_id[tid]["cover"],
-            "reason": result["reasons"].get(str(tid), ""),
-        }
-        for tid in result["track_ids"]
-        if tid in by_id
-    ]
-    return result
+@router.post("/ai/analyze")
+def ai_analyze(body: AnalyzeIn) -> dict:
+    """分析一首歌：配置了 API 时调用大模型，否则/失败时降级为本地规则分析，结果写入缓存。"""
+    track = library.get_track(body.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="track not found")
+    return song_analysis.analyze(track, force=body.force)
+
+
+@router.get("/ai/analysis/{track_id}")
+def ai_analysis(track_id: int) -> dict:
+    """读取已缓存的分析结果；还没分析过返回 404。"""
+    if not library.get_track(track_id):
+        raise HTTPException(status_code=404, detail="track not found")
+    cached = song_analysis.get_cached(track_id)
+    if not cached:
+        raise HTTPException(status_code=404, detail="尚未分析")
+    return cached
+
+
+@router.get("/ai/config")
+def ai_config() -> dict:
+    return _ai_config_public()
+
+
+@router.post("/ai/config")
+def ai_config_update(body: AIConfigIn) -> dict:
+    """保存 / 清除大模型接口配置（只写入本机 data/ai_config.json，不回显 API Key）。"""
+    config.save_ai_settings(
+        base_url=body.base_url,
+        api_key=body.api_key,
+        model=body.model,
+        clear=body.clear,
+    )
+    return _ai_config_public()

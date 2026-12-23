@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import config  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import ai_dj, analytics, palette  # noqa: E402
+from app.services import analytics, palette, song_analysis  # noqa: E402
 from app.services.palette import (  # noqa: E402
     _DARK_TINT as DARK_TINT,
     _LIGHT_TINT as LIGHT_TINT,
@@ -60,35 +60,142 @@ def test_palette_is_deterministic():
     assert a["swatches"] == b["swatches"]
 
 
-def test_rule_based_ai_playlist():
+def test_local_song_analysis_reads_lyrics_and_metadata():
+    """本地规则分析：读元数据、BPM 与内嵌歌词的表层统计，不调用任何外部接口。"""
     from app.services import library
 
-    tracks = library.all_tracks()
-    assert len(tracks) >= 1
-    run = ai_dj.rule_based("夜跑的时候听", tracks)
-    assert run["engine"] == "rules"
-    assert run["name"] == "夜跑律动电台"
-    assert 1 <= len(run["track_ids"]) <= 4
-    assert len(set(run["track_ids"])) == len(run["track_ids"])
-    valid = {t["id"] for t in tracks}
-    assert set(run["track_ids"]) <= valid
-    # 理由覆盖每首歌
-    assert set(map(str, run["track_ids"])) <= set(run["reasons"])
+    track = library.get_track(1)
+    features = song_analysis.collect_features(track)
+    assert features["title"] == "無能" and features["bpm"] == 90
+    assert features["has_lyrics"] is True and features["lyrics_lines"] >= 20
+    assert "夢を見たんだよ" in features["lyrics"]
+    assert "[" not in features["lyrics"]  # LRC 时间戳已去掉
 
-    focus = ai_dj.rule_based("专注学习，别太吵", tracks)
-    assert focus["name"] == "专注心流电台"
-    night = ai_dj.rule_based("夜晚睡前放松", tracks)
-    assert night["name"] == "夜色放空电台"
+    res = song_analysis.local_analysis(features)
+    assert set(res) == {"summary", "style", "mood", "energy", "themes", "lyrics", "sound",
+                        "scenes", "highlights", "references"}
+    assert "無能" in res["summary"] and "90 BPM" in res["summary"]
+    assert 1 <= res["energy"] <= 10
+    assert res["mood"] == "夜晚"
+    assert "日文歌词" in res["themes"]
+    assert "38 行" in res["lyrics"] or "行" in res["lyrics"]
+    assert res["scenes"] and res["highlights"]
+    # 本地规则不编造风格参考
+    assert res["references"] == []
 
 
-def test_ai_pick_schema_validation():
-    ok = ai_dj.AIPlaylist.model_validate({"name": "夜航", "intro": "适合夜晚", "picks": [{"track_id": 2, "reason": "氛围"}]})
-    assert ok.picks[0].track_id == 2
-    import pydantic
+def test_song_analysis_coerce_and_validation():
+    """大模型输出先宽松清洗（截断超长字段、夹紧能量值）再严格校验。"""
     import pytest
 
-    with pytest.raises(pydantic.ValidationError):
-        ai_dj.AIPlaylist.model_validate({"name": "", "picks": []})
+    cleaned = song_analysis._coerce({
+        "summary": "一首适合夜晚的作品",
+        "style": "独立流行" * 10,
+        "mood": "忧郁",
+        "energy": 99,
+        "themes": "夜晚、独处、回忆",
+        "lyrics": "关于成长与告别",
+        "sound": ["钢琴", "弦乐"],
+        "scenes": ["夜晚独处"],
+        "highlights": "旋律抓耳",
+        "references": None,
+    })
+    parsed = song_analysis.SongAnalysis.model_validate(cleaned)
+    assert parsed.energy == 10
+    assert len(parsed.style) <= 24
+    assert parsed.themes == ["夜晚", "独处", "回忆"]
+    assert parsed.references == []
+
+    with pytest.raises(ValueError):
+        song_analysis._coerce({"summary": "", "themes": []})
+    with pytest.raises(Exception):
+        song_analysis.SongAnalysis.model_validate({"summary": "x", "themes": []})
+
+
+def test_llm_song_analysis_parses_and_falls_back(monkeypatch):
+    """配置 API 后调用 OpenAI 兼容接口；返回不合法时自动降级本地规则。"""
+    import json
+
+    import httpx
+
+    from app.services import library
+
+    track = library.get_track(1)
+    settings = {"base_url": "https://example.test/v1", "api_key": "sk-test", "model": "demo-llm", "enabled": True}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: settings)
+
+    calls = []
+    payload = {
+        "summary": "一首关于童年幻想的暗色系歌曲",
+        "style": "实验流行",
+        "mood": "忧郁而躁动",
+        "energy": 7,
+        "themes": ["童年", "失真", "告别"],
+        "lyrics": "歌词从梦境写到成长中的失望。",
+        "sound": "钢琴与失真音色交替，副歌情绪爆发。",
+        "scenes": ["夜晚独处", "深夜通勤"],
+        "highlights": ["意象密集", "动态跨度大"],
+        "references": ["暗色系独立流行"],
+    }
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "```json\n" + json.dumps(payload, ensure_ascii=False) + "\n```"}}]}
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResp()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    res = song_analysis.analyze_track(track, use_api=True, save=False)
+    assert res["engine"] == "llm" and res["model"] == "demo-llm" and res["fallback_reason"] == ""
+    assert res["summary"] == payload["summary"] and res["themes"] == payload["themes"]
+    assert calls and calls[0][0] == "https://example.test/v1/chat/completions"
+    assert calls[0][1]["headers"]["Authorization"] == "Bearer sk-test"
+    assert calls[0][1]["json"]["model"] == "demo-llm"
+    user_msg = calls[0][1]["json"]["messages"][1]["content"]
+    assert "夢を見たんだよ" in user_msg  # 歌词被送进模型
+
+    # 模型返回非 JSON：不抛异常，降级本地规则并标记原因
+    class BadResp(FakeResp):
+        def json(self):
+            return {"choices": [{"message": {"content": "抱歉，我无法分析"}}]}
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: BadResp())
+    bad = song_analysis.analyze_track(track, use_api=True, save=False)
+    assert bad["engine"] == "local" and bad["fallback_reason"] == "llm_unavailable"
+    assert "無能" in bad["summary"]
+
+
+def test_ai_config_endpoint_saves_and_masks_key():
+    """页面「API 设置」保存到本机文件，接口不回显 API Key；清除后回退 .env。"""
+    with TestClient(app) as client:
+        assert client.get("/api/ai/config").json()["enabled"] is False
+        res = client.post("/api/ai/config", json={
+            "base_url": "https://example.test/v1/", "api_key": "sk-secret-value", "model": "demo-model",
+        })
+        assert res.status_code == 200
+        body = res.json()
+        assert body["enabled"] is True and body["has_api_key"] is True and body["source"] == "file"
+        assert body["base_url"] == "https://example.test/v1" and body["model"] == "demo-model"
+        assert "sk-secret-value" not in res.text
+        assert "sk-secret-value" not in client.get("/api/ai/config").text
+        assert config.AI_CONFIG_PATH.exists()
+        assert "sk-secret-value" in config.AI_CONFIG_PATH.read_text(encoding="utf-8")
+        assert client.get("/api/health").json()["ai_enabled"] is True
+
+        # 留空 API Key 再次保存：保持原 Key，不会把它清掉
+        again = client.post("/api/ai/config", json={"base_url": "https://example.test/v1", "model": "demo-model2"}).json()
+        assert again["has_api_key"] is True and again["model"] == "demo-model2"
+        assert config.get_ai_settings()["api_key"] == "sk-secret-value"
+
+        cleared = client.post("/api/ai/config", json={"clear": True}).json()
+        assert cleared["enabled"] is False and cleared["source"] == "none"
+        assert not config.AI_CONFIG_PATH.exists()
+        assert client.get("/api/health").json()["ai_enabled"] is False
 
 
 def test_weekly_report_shape():
@@ -115,9 +222,14 @@ def test_pages_and_api_smoke():
         assert player.status_code == 200
         assert "無能" in player.text and "theme-wu-neng" in player.text
 
-        for path, marker in [("/library", "资料库"), ("/report", "本周回顾"), ("/ai", "AI 电台")]:
+        for path, marker in [("/library", "资料库"), ("/report", "本周回顾"), ("/ai", "歌曲分析")]:
             res = client.get(path)
             assert res.status_code == 200 and marker in res.text
+
+        analysis_page = client.get("/ai?track_id=1")
+        assert analysis_page.status_code == 200
+        assert "API 设置" in analysis_page.text and "analysis-summary" in analysis_page.text
+        assert "歌曲分析 · 一" in analysis_page.text
 
         assert client.get("/player/9999").status_code == 404
         assert client.get("/api/health").json()["status"] == "ok"
@@ -127,8 +239,12 @@ def test_pages_and_api_smoke():
         assert pal["light"]["accent-fill"] and pal["dark"]["accent-fill"]
         weekly = client.get("/api/report/weekly").json()
         assert weekly["total_min"] == report_total()
-        ai = client.post("/api/ai/playlist", json={"prompt": "夜跑"}).json()
-        assert ai["name"] == "夜跑律动电台" and ai["items"]
+        analysis = client.post("/api/ai/analyze", json={"track_id": 1, "force": True}).json()
+        assert analysis["track_id"] == 1 and analysis["engine"] == "local"
+        assert analysis["summary"] and analysis["themes"] and analysis["scenes"]
+        assert client.get("/api/ai/analysis/1").json()["signature"] == analysis["signature"]
+        assert client.post("/api/ai/analyze", json={"track_id": 9999}).status_code == 404
+        assert client.get("/api/ai/analysis/9999").status_code == 404
 
 
 def report_total() -> int:

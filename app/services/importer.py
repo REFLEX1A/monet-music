@@ -38,7 +38,7 @@ DEFAULT_BPM = 90
 _FFMPEG_DURATION = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
 _ID3_KINDS = {"MP3", "WAVE", "AIFF", "TrueAudio", "AAC", "DSF", "DSDIFF"}
 
-# 流派关键词 → 氛围标签（标签取值与 ai_dj.MOOD_RULES 的目标氛围保持一致，便于规则引擎命中）
+# 流派关键词 → 氛围标签（与演示曲、歌曲分析页使用的氛围标签词表保持一致）
 GENRE_MOOD_RULES: list[tuple[tuple[str, ...], list[str]]] = [
     (("lo-fi", "lofi", "chill", "ambient", "氛围"), ["放松", "治愈"]),
     (("electronic", "synth", "电子", "techno", "house", "edm", "dance", "舞曲"), ["合成器", "活力"]),

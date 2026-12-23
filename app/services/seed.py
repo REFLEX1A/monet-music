@@ -53,7 +53,7 @@ def seed(force: bool = True) -> None:
     start, end = analytics.report_period()
     rng = random.Random(20261222)
     with database.get_conn() as conn:
-        for table in ("play_events", "favorites", "ai_playlists", "tracks"):
+        for table in ("play_events", "favorites", "track_analyses", "tracks"):
             conn.execute(f"DELETE FROM {table}")
         for i, t in enumerate(demo_assets.TRACKS, start=1):
             conn.execute(

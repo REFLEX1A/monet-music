@@ -2,55 +2,165 @@
 <div class="screen ai-page">
   <header class="page-head">
     <div>
-      <p class="page-eyebrow">AI 精选电台</p>
-      <h1 class="page-title">AI 电台</h1>
+      <p class="page-eyebrow">AI 歌曲分析</p>
+      <h1 class="page-title">歌曲分析</h1>
     </div>
-    <span class="pill-tag {{ 'pill-tag--accent' if ai_enabled else '' }}">{{ 'LLM 已连接' if ai_enabled else '本地规则引擎' }}</span>
+    <div class="head-actions">
+      <span class="pill-tag {{ 'pill-tag--accent' if ai_enabled else '' }}" id="ai-status-tag">{{ 'API 已连接' if ai_enabled else '本地分析' }}</span>
+      <button class="btn btn--tinted" type="button" id="ai-config-toggle" aria-expanded="false" aria-controls="ai-config-panel">{{ icon('bolt', 18) }}<span>API 设置</span></button>
+    </div>
   </header>
 
   <div class="ai-layout">
     <div class="ai-left">
-      <p class="ai-sub">告诉我此刻的场景或心情，自动从曲库里挑 4 首并说明理由。</p>
+      <p class="ai-sub">选一首歌，让 AI 读它的元数据、节奏与内嵌歌词，生成风格、情绪、主题、歌词解读与适合场景。在「API 设置」接入任意 OpenAI 兼容接口后由大模型分析；未配置或调用失败时自动改用本地规则分析。</p>
 
-      <form class="card prompt-card" id="ai-form" method="get" action="/ai">
-        <label class="prompt-label" for="ai-prompt">此刻想听什么？</label>
-        <textarea class="prompt-input" id="ai-prompt" name="q" maxlength="80" placeholder="例如：夜跑时听点有节奏但不吵的…">{{ prompt }}</textarea>
-        <div class="prompt-chips">
-          <button class="chip" type="button" data-chip="夜晚睡前放松">夜晚睡前放松</button>
-          <button class="chip" type="button" data-chip="夜跑，想听点有节奏的">夜跑 · 有节奏</button>
-          <button class="chip" type="button" data-chip="专注学习，别太吵">专注学习</button>
-          <button class="chip" type="button" data-chip="通勤路上">通勤路上</button>
+      <section class="card config-card" id="ai-config-panel" hidden>
+        <div class="card-head">
+          <h3>接入大模型 API</h3>
+          <span class="pill-tag" id="ai-config-source">{{ '已保存到本机' if ai_source == 'file' else ('来自 .env' if ai_source == 'env' else '未配置') }}</span>
         </div>
-        <button class="generate-btn" type="submit">{{ icon('sparkles', 18) }}<span>生成歌单</span></button>
-      </form>
+        <p class="config-tip">支持任意 OpenAI 兼容的 <b>/chat/completions</b> 接口（如 DeepSeek、通义千问、智谱、Kimi、OpenAI 或本地 Ollama）。配置只保存在本机 <b>data/ai_config.json</b>，不会上传到别处；保存后分析按钮会优先调用 API。</p>
+        <form class="config-form" id="ai-config-form" autocomplete="off">
+          <label class="config-field" for="ai-base-url">Base URL
+            <input type="url" name="base_url" id="ai-base-url" placeholder="https://api.deepseek.com/v1" value="{{ ai_base_url }}" spellcheck="false">
+          </label>
+          <label class="config-field" for="ai-model">模型
+            <input type="text" name="model" id="ai-model" placeholder="deepseek-chat" value="{{ '' if ai_model == '—' else ai_model }}" spellcheck="false">
+          </label>
+          <label class="config-field" for="ai-key">API Key
+            <input type="password" name="api_key" id="ai-key" placeholder="{{ '已保存，留空则保持原 Key' if ai_enabled else 'sk-...' }}" autocomplete="new-password">
+          </label>
+          <div class="config-actions">
+            <button class="btn btn--prominent btn--small" type="submit">保存配置</button>
+            <button class="btn btn--plain btn--small" type="button" id="ai-config-clear">清除配置，回退 .env</button>
+            <span class="config-msg" id="ai-config-msg" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
 
-      <p class="lib-foot" id="ai-engine-note">
-        {% if playlist.engine == 'llm' %}
-        由大模型（{{ ai_model }}）生成，经 Pydantic 结构校验后写入歌单。
-        {% else %}
-        当前为本地规则引擎：按「氛围标签 × 节奏区间」打分选曲，离线也能演示；配置 .env 后可切换为大模型生成，失败自动降级。
-        {% endif %}
-      </p>
+      <section class="pick-section">
+        <div class="section-head">
+          <h2>选择歌曲</h2>
+          <span class="pill-tag">{{ tracks|length }} 首</span>
+        </div>
+        <div class="card pick-list">
+          {% for t in tracks %}
+          <a class="pick-item {{ 'is-selected' if selected and t.id == selected.id else '' }}" href="/ai?track_id={{ t.id }}"{% if selected and t.id == selected.id %} aria-current="true"{% endif %}>
+            <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
+            <span class="track-main">
+              <span class="track-title">{{ t.title }}</span>
+              <span class="track-sub">{{ t.artist }} · {{ t.duration_sec|mmss }} · {{ t.bpm }} BPM</span>
+            </span>
+            {% if selected and t.id == selected.id %}<span class="pick-check" aria-hidden="true">{{ icon('check', 15) }}</span>{% endif %}
+          </a>
+          {% else %}
+          <div class="lib-empty">
+            <p>曲库还是空的，先去资料库上传一首歌。</p>
+            <a class="btn btn--tinted" href="/library">去上传音乐</a>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card ai-tip-card">
+        <h3>分析包含什么</h3>
+        <ul class="analysis-points ai-tip-list">
+          <li>一句话总评、风格与情绪判断</li>
+          <li>能量值（1–10）与主题标签</li>
+          <li>歌词解读、编曲与听感</li>
+          <li>适合场景、亮点与风格参考</li>
+        </ul>
+        <p class="ai-tip-note">调用 API 时只发送歌名、艺人、专辑、流派、BPM、氛围标签与内嵌歌词文本，<b>不发送音频文件</b>；API Key 只保存在本机，不会回显在页面里。</p>
+      </section>
     </div>
 
-    <section class="card result-card" id="ai-result">
-      <div class="result-top">
-        <span class="result-badge" aria-hidden="true">{{ icon('radio', 16) }}</span>
-        <div class="result-name">{{ playlist.name }}</div>
+    <section class="card result-card analysis-card" id="ai-result" aria-live="polite">
+      {% if selected and analysis %}
+      <div class="analysis-top">
+        <span class="analysis-cover" style="background-image:url('{{ selected.cover }}')" aria-hidden="true"></span>
+        <div class="analysis-title">
+          <h2 class="result-name">{{ selected.title }}</h2>
+          <p class="result-intro">{{ selected.artist }} · {{ selected.album }}</p>
+        </div>
+        <span class="pill-tag {{ 'pill-tag--accent' if analysis.engine == 'llm' else '' }}" id="analysis-engine">
+          {{ 'API · ' ~ analysis.model if analysis.engine == 'llm' else '本地规则' }}
+        </span>
       </div>
-      <p class="result-intro">{{ playlist.intro }}</p>
-      <div class="result-list" id="ai-result-list">
-        {% for it in items %}
-        <a class="result-item" href="/player/{{ it.id }}">
-          <img src="{{ it.cover }}" alt="">
-          <span class="track-main">
-            <span class="track-title">{{ it.title }}</span>
-            <span class="track-sub">{{ it.artist }} · {{ it.reason }}</span>
-          </span>
-          <span class="play-dot" aria-hidden="true">{{ icon('play', 12) }}</span>
-        </a>
-        {% endfor %}
+
+      <p class="analysis-summary" id="analysis-summary">{{ analysis.summary }}</p>
+
+      <div class="analysis-metrics">
+        <div class="metric">
+          <span>风格</span>
+          <b id="analysis-style">{{ analysis.style }}</b>
+        </div>
+        <div class="metric">
+          <span>情绪</span>
+          <b id="analysis-mood">{{ analysis.mood }}</b>
+        </div>
+        <div class="metric">
+          <span>能量 <em id="analysis-energy-num">{{ analysis.energy }}/10</em></span>
+          <div class="energy-bar" role="img" aria-label="能量 {{ analysis.energy }} / 10">
+            <i id="analysis-energy" style="width: {{ analysis.energy * 10 }}%"></i>
+          </div>
+        </div>
       </div>
+
+      <div class="analysis-tags" id="analysis-themes">
+        {% for th in analysis.themes %}<span class="chip chip--static">{{ th }}</span>{% endfor %}
+      </div>
+
+      <div class="analysis-block">
+        <h4>{{ icon('lyrics', 15) }}歌词解读</h4>
+        <p id="analysis-lyrics">{{ analysis.lyrics or '暂无歌词解读。' }}</p>
+      </div>
+
+      <div class="analysis-block">
+        <h4>{{ icon('wave', 15) }}编曲与听感</h4>
+        <p id="analysis-sound">{{ analysis.sound or '暂无编曲与听感分析。' }}</p>
+      </div>
+
+      <div class="analysis-block">
+        <h4>{{ icon('sparkles', 15) }}适合场景</h4>
+        <div class="analysis-chips" id="analysis-scenes">
+          {% for sc in analysis.scenes %}<span class="chip chip--static">{{ sc }}</span>{% else %}<span class="chip chip--static">暂无</span>{% endfor %}
+        </div>
+      </div>
+
+      <div class="analysis-block" id="analysis-highlights-block"{% if not analysis.highlights %} hidden{% endif %}>
+        <h4>{{ icon('bolt', 15) }}亮点</h4>
+        <ul class="analysis-points" id="analysis-highlights">
+          {% for h in analysis.highlights %}<li>{{ h }}</li>{% endfor %}
+        </ul>
+      </div>
+
+      <div class="analysis-block" id="analysis-references-block"{% if not analysis.references %} hidden{% endif %}>
+        <h4>{{ icon('radio', 15) }}风格参考</h4>
+        <div class="analysis-chips" id="analysis-references">
+          {% for ref in analysis.references %}<span class="chip chip--static">{{ ref }}</span>{% endfor %}
+        </div>
+      </div>
+
+      <p class="analysis-meta" id="analysis-meta">
+        {% if analysis.cached %}已缓存 · {{ analysis.created_at }}{% else %}本地即时预览 · 尚未保存{% endif %}
+        · {% if analysis.lyrics_lines %}内嵌歌词 {{ analysis.lyrics_lines }} 行{% else %}未内嵌歌词{% endif %}
+        {% if analysis.fallback_reason %} · 大模型不可用，已降级本地规则{% endif %}
+      </p>
+
+      <p class="analysis-error" id="ai-error" role="alert" hidden></p>
+
+      <div class="ai-result-actions">
+        <button class="generate-btn" type="button" id="ai-analyze-btn" data-track-id="{{ selected.id }}">
+          {{ icon('sparkles', 18) }}<span>{{ '用 API 分析' if ai_enabled and analysis.engine != 'llm' else '重新分析' }}</span>
+        </button>
+      </div>
+      {% else %}
+      <div class="lib-empty">
+        <p>还没有可以分析的歌曲，先去资料库上传一位歌手吧。</p>
+        <a class="btn btn--tinted" href="/library">去上传音乐</a>
+      </div>
+      {% endif %}
     </section>
   </div>
 </div>
