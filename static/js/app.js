@@ -32,6 +32,77 @@
     });
   }
 
+  // ── 莫奈取色：整站强调色跟着「正在播放」的那张专辑封面走 ──
+  // 首屏由服务端按页面曲目渲染 theme-{slug}；切歌 / 切页后这里再请求 /api/tracks/{id}/palette，
+  // 把亮 / 暗两套强调色写到 .app 的内联变量上（优先于主题类，系统明暗切换时也会重绘）。
+  const PALETTE_VARS = ['seed', 'accent', 'accent-text', 'accent-fill', 'accent-on'];
+  const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const paletteCache = new Map(); // trackId -> /api/tracks/{id}/palette 的结果
+  const palettePending = new Set();
+  let paletteTargetId = null;     // 当前想套用的曲目 id（切歌后用于丢弃过期响应）
+  let activePalette = null;       // { id, pal }
+
+  function clearPaletteVars() {
+    const app = $('.app');
+    if (!app) return;
+    PALETTE_VARS.forEach((k) => app.style.removeProperty(`--${k}`));
+  }
+
+  function paintPalette() {
+    const app = $('.app');
+    if (!app || !activePalette) return;
+    const scheme = activePalette.pal[(darkMq && darkMq.matches) ? 'dark' : 'light'];
+    if (!scheme) return;
+    PALETTE_VARS.forEach((k) => {
+      if (scheme[k]) app.style.setProperty(`--${k}`, scheme[k]);
+    });
+  }
+
+  function applyPlayingPalette(track) {
+    const app = $('.app');
+    if (!app) return;
+    if (!track || !track.id) {
+      paletteTargetId = null;
+      activePalette = null;
+      clearPaletteVars();
+      return;
+    }
+    const id = Number(track.id);
+    if (paletteTargetId === id) {
+      // 同一首：暗色切换 / SPA 切页后重绘到新挂载的 .app 上
+      paintPalette();
+      return;
+    }
+    paletteTargetId = id;
+    activePalette = null;
+    clearPaletteVars(); // 先用服务端主题类兜底，取色结果回来再覆盖
+    const cached = paletteCache.get(id);
+    if (cached) {
+      activePalette = { id, pal: cached };
+      paintPalette();
+      return;
+    }
+    if (palettePending.has(id)) return;
+    palettePending.add(id);
+    fetch(`/api/tracks/${id}/palette`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((pal) => {
+        if (!pal || !pal.light || !pal.dark) return;
+        paletteCache.set(id, pal);
+        if (paletteTargetId !== id) return; // 请求期间又切歌了
+        activePalette = { id, pal };
+        paintPalette();
+      })
+      .catch(() => { /* 取色失败保留服务端主题色 */ })
+      .finally(() => palettePending.delete(id));
+  }
+
+  if (darkMq) {
+    const onSchemeChange = () => paintPalette();
+    if (darkMq.addEventListener) darkMq.addEventListener('change', onSchemeChange);
+    else if (darkMq.addListener) darkMq.addListener(onSchemeChange);
+  }
+
   // ── 跨页面常驻状态（切页只换 .app 里的内容，<audio> 不重建）──
   let cfg = {};              // 当前页面的数据块（<script type="application/json" id="monet-data">）
   let playingTrack = null;   // 音频元素里装着的曲目：新页面还是这首歌时不重新加载
@@ -281,6 +352,8 @@
     }
 
     syncPlayerbar();
+    // 强调色跟着音频里正在播放的那张封面走（不只是当前页面上下文里的曲目）
+    applyPlayingPalette(playingTrack || cfg.nowPlaying || pageTrack || null);
 
     // 列表里的「正在播放」高亮跟着音频里那首歌走，而不是页面上下文里的默认曲目
     $$('.track-row[data-track-id]').forEach((row) => {

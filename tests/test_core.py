@@ -1,6 +1,7 @@
 """核心逻辑与页面冒烟测试：python -m pytest -q"""
 from __future__ import annotations
 
+import colorsys
 import sys
 from pathlib import Path
 
@@ -58,6 +59,43 @@ def test_palette_is_deterministic():
     a = palette.build_palette(config.COVER_DIR / COVER)
     b = palette.build_palette(config.COVER_DIR / COVER)
     assert a["swatches"] == b["swatches"]
+    assert a["stage"] == b["stage"]
+
+
+STAGE_KEYS = {"ink", "chalk", "line", "dot", "page-bg", "bg-core", "bg-mid", "bg-deep",
+              "bg-top", "bg-mid2", "bg-bottom", "blob-hi", "blob", "blob-mid", "blob-deep", "blob-shade"}
+
+
+def _hex_hue(value: str) -> float:
+    v = value.lstrip("#")
+    r, g, b = (int(v[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return colorsys.rgb_to_hsv(r, g, b)[0] * 360
+
+
+def _hue_gap(a: float, b: float) -> float:
+    return abs((a - b + 180) % 360 - 180)
+
+
+def test_stage_palette_follows_cover_hue_and_stays_readable():
+    """歌词舞台配色由封面种子色相推导：水彩色块用邻近色相、涂鸦与网点用互补色相，粉笔字对深色舞台高对比。"""
+    res = palette.build_palette(config.COVER_DIR / COVER)
+    st = res["stage"]
+    assert set(st) == STAGE_KEYS
+    assert all(isinstance(v, str) and v.startswith("#") and len(v) == 7 for v in st.values())
+    seed_h = res["seed"]["h"]
+    # 水彩色块：种子色相 +38°（《無能》橄榄 → 嫩绿，与改造前的手绘配色几乎一致）
+    assert _hue_gap(_hex_hue(st["blob"]), seed_h + 38) < 2.5
+    # 涂鸦 / 网点：种子色相 -40° / -32°（《無能》→ 暖棕 / 暖粉）
+    assert _hue_gap(_hex_hue(st["line"]), seed_h - 40) < 3
+    assert _hue_gap(_hex_hue(st["dot"]), seed_h - 32) < 3
+    # 舞台始终是深色底，粉笔字与最暗底色对比度 ≥ 7:1（AAA 正文）
+    assert palette.luminance(st["bg-deep"]) < 0.05 and palette.luminance(st["bg-core"]) < 0.08
+    assert contrast_ratio(st["ink"], st["bg-deep"]) >= 7
+    # 换一张红橙封面：水彩变暖金、线条变玫瑰粉，两张封面配色不同
+    other = palette.stage_scheme({"h": 3.1, "s": 0.804, "v": 0.561})
+    assert _hue_gap(_hex_hue(other["blob"]), 3.1 + 38) < 2.5
+    assert other["blob"] != st["blob"] and other["line"] != st["line"]
+    assert contrast_ratio(other["ink"], other["bg-deep"]) >= 7
 
 
 def test_local_song_analysis_reads_lyrics_and_metadata():
@@ -522,10 +560,15 @@ def test_pages_and_api_smoke():
 
         assert client.get("/player/9999").status_code == 404
         assert client.get("/api/health").json()["status"] == "ok"
-        assert len(client.get("/api/tracks").json()) == 1
+        tracks = client.get("/api/tracks").json()
+        assert len(tracks) >= 1 and tracks[0]["id"] == 1
         pal = client.get("/api/tracks/1/palette").json()
         assert pal["seed"]["hex"].startswith("#")
         assert pal["light"]["accent-fill"] and pal["dark"]["accent-fill"]
+        # 歌词舞台配色随调色板接口一起返回，并以内联 --ly-* 变量渲染到舞台上
+        assert set(pal["stage"]) == STAGE_KEYS
+        assert f"--ly-blob: {pal['stage']['blob']};" in lyrics_page.text
+        assert f"--ly-line: {pal['stage']['line']};" in lyrics_page.text
         weekly = client.get("/api/report/weekly").json()
         assert weekly["total_min"] == report_total()
         analysis = client.post("/api/ai/analyze", json={"track_id": 1, "force": True}).json()
@@ -534,6 +577,27 @@ def test_pages_and_api_smoke():
         assert client.get("/api/ai/analysis/1").json()["signature"] == analysis["signature"]
         assert client.post("/api/ai/analyze", json={"track_id": 9999}).status_code == 404
         assert client.get("/api/ai/analysis/9999").status_code == 404
+
+
+def test_no_lyrics_page_shows_instrumental_message(monkeypatch):
+    """无歌词曲目：舞台显示「纯音乐请欣赏」，徽标写「纯音乐」，隐藏翻译入口，舞台仍用封面取色渲染。"""
+    from app import main
+
+    monkeypatch.setattr(main.lyrics, "get_lyrics", lambda track: {"source": "none", "lines": [], "synced": False})
+    with TestClient(app) as client:
+        res = client.get("/lyrics/1")
+        assert res.status_code == 200
+        html = res.text
+        assert "纯音乐请欣赏" in html
+        assert "这首歌还没有歌词" not in html and "暂无歌词" not in html
+        assert "· 纯音乐" in html  # 顶部徽标：曲名 · 纯音乐
+        assert "data-ly-instrumental" in html and "ly-eq" in html
+        # 无歌词时不出翻译按钮、配置面板、歌词数据与逐句脚本
+        assert "data-ly-translate" not in html and "data-ly-ai-panel" not in html
+        assert "data-ly-source" not in html and "data-ly-intro" not in html
+        # 舞台配色依然来自封面取色
+        stage = client.get("/api/tracks/1/palette").json()["stage"]
+        assert f"--ly-blob: {stage['blob']};" in html and "--ly-ink:" in html
 
 
 def report_total() -> int:

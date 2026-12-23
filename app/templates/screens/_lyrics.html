@@ -13,7 +13,7 @@
   </section>
 {% else %}
   <div class="ly-root" data-lyrics-root data-synced="{{ 'true' if lyrics.synced else 'false' }}" data-source="{{ lyrics.source }}">
-    <section class="ly-stage" data-ly-stage aria-label="动态歌词：{{ track.title }} - {{ track.artist }}">
+    <section class="ly-stage{% if not lyrics.lines %} is-instrumental{% endif %}" data-ly-stage aria-label="{% if lyrics.lines %}动态歌词{% else %}纯音乐{% endif %}：{{ track.title }} - {{ track.artist }}"{% if stage %} style="{% for k, v in stage.items() %}--ly-{{ k }}: {{ v }};{% endfor %}"{% endif %}>
       <!-- 滤镜：粉笔字粗糙边 + 颗粒镂空、手绘线条抖动、绿色色块水彩毛边 -->
       <svg class="ly-defs" width="0" height="0" aria-hidden="true" focusable="false">
         <defs>
@@ -65,7 +65,7 @@
 
           <!-- 棕色底纹涂鸦：圆环、十字、弧线 -->
           <svg class="ly-doodle ly-doodle--brown" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
-            <g fill="none" stroke="#9a7466" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-brownline)">
+            <g fill="none" stroke="var(--ly-line)" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-brownline)">
               <circle cx="688" cy="248" r="176" stroke-width="26"/>
               <circle cx="884" cy="408" r="146" stroke-width="23"/>
               <path d="M468 288h88M512 244v88" stroke-width="22"/>
@@ -84,9 +84,9 @@
             <span class="ly-blob ly-blob--3"><i></i></span>
           </div>
 
-          <!-- 白色粉笔涂鸦：大圆弧、同心弧、勾号、白点 -->
+          <!-- 粉笔涂鸦：大圆弧、同心弧、勾号、白点 -->
           <svg class="ly-doodle ly-doodle--chalk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
-            <g fill="none" stroke="#f3efe3" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-chalkline)">
+            <g fill="none" stroke="var(--ly-chalk)" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-chalkline)">
               <path d="M908 88A214 214 0 1 1 742 276" stroke-width="7"/>
               <path d="M968 128A236 236 0 0 1 812 488" stroke-width="4" opacity="0.55"/>
               <path d="M754 618A172 172 0 0 1 996 516" stroke-width="6.5"/>
@@ -98,7 +98,7 @@
               <path d="M38 544Q198 458 376 536" stroke-width="4.4" opacity="0.66"/>
               <path d="M700 418l94 86M794 412l-92 94" stroke-width="7" opacity="0.8"/>
             </g>
-            <g fill="#f5f1e5" filter="url(#ly-wob)">
+            <g fill="var(--ly-chalk)" filter="url(#ly-wob)">
               <circle cx="92" cy="150" r="26"/>
               <circle cx="68" cy="216" r="14"/>
               <circle cx="860" cy="452" r="15"/>
@@ -111,9 +111,10 @@
 
       <div class="ly-typo" data-ly-typo>
         {% if not lyrics.lines %}
-        <div class="ly-empty">
-          <p class="ly-empty-title">这首歌还没有歌词</p>
-          <p class="ly-empty-text">在音频里内嵌带时间戳的歌词（ID3 USLT / MP4 ©lyr / Vorbis LYRICS），或把同名 .lrc 文件放在音频旁边，刷新本页就能跟着动画出现。</p>
+        <div class="ly-empty" data-ly-instrumental>
+          <span class="ly-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <p class="ly-empty-title">纯音乐请欣赏</p>
+          <p class="ly-empty-text">《{{ track.title }}》没有歌词，请随着旋律安静地听</p>
         </div>
         {% endif %}
       </div>

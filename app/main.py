@@ -39,7 +39,7 @@ templates.env.filters["fmt_label"] = _fmt_label
 LYRICS_SOURCE_LABEL = {
     "sidecar": "同目录 LRC",
     "embedded": "内嵌 LRC",
-    "none": "暂无歌词",
+    "none": "纯音乐",
 }
 
 _palettes_cache: dict | None = None
@@ -75,6 +75,22 @@ def _theme_slug(preferred: str | None = None) -> str:
     if now and now["slug"] in pal:
         return now["slug"]
     return next(iter(pal), "")
+
+
+def _stage_for(track: dict | None) -> dict | None:
+    """全屏歌词舞台的封面取色（色相派生）：优先用缓存，缓存里缺 stage 时按封面即时补算。"""
+    if not track:
+        return None
+    pal = palettes().get(track["slug"])
+    if pal and pal.get("stage"):
+        return pal["stage"]
+    cover = config.ROOT / str(track.get("cover") or "").lstrip("/")
+    if not cover.exists():
+        return None
+    stage = palette.stage_scheme(palette.extract_seed(cover))
+    if pal is not None:
+        pal["stage"] = stage
+    return stage
 
 
 def _today_label() -> str:
@@ -164,6 +180,7 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         "next_track": next_track,
         "now_playing": track or _now_playing(),
         "theme_slug": _theme_slug(track["slug"] if track else None),
+        "stage": _stage_for(track),
         "next_url": f"/lyrics/{next_track['id']}" if next_track else "/lyrics",
         "prev_url": f"/lyrics/{prev_track['id']}" if prev_track else "/lyrics",
         "langs": translation.public_languages(),
@@ -247,7 +264,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.10.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.11.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

@@ -409,7 +409,8 @@ def refresh_palettes(only: set[str] | None = None) -> None:
         palettes = json.loads(palettes_file.read_text(encoding="utf-8"))
     for track in library.all_tracks():
         slug = track["slug"]
-        if slug in palettes and (only is None or slug not in only):
+        cached = palettes.get(slug)
+        if cached is not None and "stage" in cached and (only is None or slug not in only):
             continue
         cover_abs = config.STATIC_DIR / "covers" / Path(track["cover"]).name
         if cover_abs.exists():

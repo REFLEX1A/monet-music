@@ -165,8 +165,38 @@ def build_scheme(seed: dict, dark: bool = False) -> dict[str, str]:
     return scheme
 
 
+def stage_scheme(seed: dict) -> dict[str, str]:
+    """由种子色推导全屏歌词舞台的「莫奈」配色（深色画布 + 撞色水彩 + 粉笔字）。
+
+    - 画布：种子色低饱和压暗（深色舞台，歌词始终保持浅色，不随系统明暗切换）；
+    - 水彩色块：种子色相 +38° 的邻近色（《無能》偏橄榄 → 嫩绿，红橙封面 → 暖金）；
+    - 涂鸦线条 / 网点：种子色相 -40° / -32° 的互补色（《無能》→ 暖棕，红橙封面 → 玫瑰粉）；
+    - 粉笔字：种子色相微染的米白。
+    """
+    h = seed["h"]
+    blob_h = (h + 38) % 360
+    return {
+        "ink": hsl_hex(h, 0.38, 0.95),
+        "chalk": hsl_hex(h, 0.32, 0.94),
+        "line": hsl_hex(h - 40, 0.23, 0.52),
+        "dot": hsl_hex(h - 32, 0.46, 0.72),
+        "page-bg": hsl_hex(h, 0.08, 0.15),
+        "bg-core": hsl_hex(h, 0.10, 0.225),
+        "bg-mid": hsl_hex(h, 0.09, 0.18),
+        "bg-deep": hsl_hex(h, 0.08, 0.145),
+        "bg-top": hsl_hex(h, 0.09, 0.20),
+        "bg-mid2": hsl_hex(h, 0.08, 0.155),
+        "bg-bottom": hsl_hex(h, 0.08, 0.12),
+        "blob-hi": hsl_hex(blob_h, 0.62, 0.89),
+        "blob": hsl_hex(blob_h, 0.55, 0.74),
+        "blob-mid": hsl_hex(blob_h, 0.50, 0.68),
+        "blob-deep": hsl_hex(blob_h, 0.45, 0.61),
+        "blob-shade": hsl_hex(blob_h + 2, 0.42, 0.53),
+    }
+
+
 def build_palette(cover_path: str | Path) -> dict:
-    """封面 → 完整调色板（含明/暗两套与展示用色板）。"""
+    """封面 → 完整调色板（明/暗两套 + 展示色板 + 歌词舞台配色）。"""
     seed = extract_seed(cover_path)
     light = build_scheme(seed, dark=False)
     dark = build_scheme(seed, dark=True)
@@ -175,6 +205,7 @@ def build_palette(cover_path: str | Path) -> dict:
         "light": light,
         "dark": dark,
         "swatches": [light["primary"], light["tertiary"], light["secondary"], light["surface-highest"], dark["primary"]],
+        "stage": stage_scheme(seed),
     }
 
 
