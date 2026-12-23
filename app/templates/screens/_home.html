@@ -2,17 +2,17 @@
 <div class="screen home">
   <header class="page-head">
     <div>
-      <p class="eyebrow">{{ today_label }}</p>
-      <h1 class="large-title">现在就听</h1>
+      <p class="page-eyebrow">{{ today_label }}</p>
+      <h1 class="page-title">现在就听</h1>
     </div>
-    <form class="search-box" action="/library" method="get" role="search">
-      {{ icon('search', 17) }}
-      <input type="search" name="q" placeholder="搜索歌曲、艺人、专辑、流派" aria-label="搜索曲库" autocomplete="off">
-      <button type="submit">搜索</button>
+    <form class="field search-box" action="/library" method="get" role="search">
+      {{ icon('search', 18) }}
+      <input type="search" name="q" placeholder="搜索歌曲、艺人、专辑" aria-label="搜索曲库" autocomplete="off">
+      <button class="btn btn--plain btn--small" type="submit">搜索</button>
     </form>
   </header>
 
-  <div class="home-grid">
+  <div class="home-columns">
     <div class="home-main">
       <div class="section-head">
         <h2>最近播放</h2>
@@ -22,7 +22,7 @@
         {% for t in recent %}
         <a class="album-card" href="/player/{{ t.id }}">
           <div class="album-art" style="background-image:url('{{ t.cover }}')">
-            <span class="play-badge">{{ icon('play', 15) }}</span>
+            <span class="play-badge" aria-hidden="true">{{ icon('play', 15) }}</span>
           </div>
           <p class="album-name">{{ t.title }}</p>
           <p class="album-artist">{{ t.artist }} · {{ t.audio|fmt_label }}</p>
@@ -32,34 +32,32 @@
 
       <div class="section-head">
         <h2>为你推荐</h2>
-        <span class="pill-tag">AI 精选</span>
+        <span class="pill-tag pill-tag--accent">AI 精选</span>
       </div>
-      <div class="list-card">
+      <div class="card list-card">
         {% for item in recommended %}
         {% set t = item.track %}
-        <a class="track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+        <a class="track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
           <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
-          <div class="track-main">
-            <div class="track-title">{{ t.title }}</div>
-            <div class="track-sub">{{ t.artist }} · {{ item.reason }}</div>
-          </div>
+          <span class="track-main">
+            <span class="track-title">{{ t.title }}</span>
+            <span class="track-sub">{{ t.artist }} · {{ item.reason }}</span>
+          </span>
           <span class="fmt-chip">{{ t.audio|fmt_label }}</span>
           <span class="track-dur">{{ t.duration_sec|mmss }}</span>
-          <span class="play-dot">{{ icon('play', 13) }}</span>
+          <span class="play-dot" aria-hidden="true">{{ icon('play', 13) }}</span>
         </a>
         {% endfor %}
       </div>
     </div>
 
     <aside class="home-side">
-      <section class="monet-card">
-        <div class="monet-card-head">
-          <span class="monet-logo">{{ icon('sparkles', 16) }}</span>
-          <div>
-            <strong>莫奈取色</strong>
-            <small>跟随《{{ theme_track }}》封面实时提取 · 种子色 {{ seed_hex }}</small>
-          </div>
+      <section class="card palette-card">
+        <div class="card-head">
+          <h3>封面取色</h3>
+          <span class="pill-tag">{{ seed_hex }}</span>
         </div>
+        <p class="tip t-footnote t-secondary">跟随《{{ theme_track }}》封面实时提取</p>
         <div class="swatches">
           {% for hexv in swatches %}
           <div class="swatch">
@@ -68,9 +66,9 @@
           </div>
           {% endfor %}
         </div>
-        <p class="monet-tip">每次切歌，界面的主色、卡片、进度条都会从当前封面重新取色，而不是写死一套主题。</p>
       </section>
 
+      {% if now_playing %}
       <a class="card now-card" href="/player/{{ now_playing.id }}">
         <span class="now-cover" style="background-image:url('{{ now_playing.cover }}')"></span>
         <span class="now-main">
@@ -78,13 +76,14 @@
           <strong>{{ now_playing.title }}</strong>
           <em>{{ now_playing.artist }} · {{ now_playing.audio|fmt_label }}</em>
         </span>
-        <span class="now-go">{{ icon('play', 15) }}</span>
+        <span class="now-go" aria-hidden="true">{{ icon('play', 16) }}</span>
       </a>
+      {% endif %}
 
       <section class="card quick-card">
-        <h3>本地无损曲库</h3>
-        <p>支持上传 FLAC / WAV / AIFF / ALAC / APE / WavPack，保存在本机 <b>data/music</b>，离线也能听。</p>
-        <a class="ghost-btn" href="/library">{{ icon('upload', 16) }}<span>去上传无损音乐</span></a>
+        <h3>本地音乐库</h3>
+        <p>支持上传<strong>任意格式</strong>音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / OPUS / AIFF / APE / WV / WMA 等），浏览器不能直接播放的会自动转成 FLAC。文件保存在本机 <b>data/music</b>，离线也能听。</p>
+        <a class="btn btn--tinted" href="/library">{{ icon('upload', 17) }}<span>去上传音乐</span></a>
       </section>
     </aside>
   </div>

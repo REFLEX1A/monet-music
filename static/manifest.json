@@ -1,14 +1,14 @@
 {
-  "name": "Monet Music · 莫奈音乐",
-  "short_name": "莫奈音乐",
-  "description": "会随专辑封面换肤的 AI 本地音乐播放器（《数据科学与人工智能》结课作品）",
+  "name": "一 · 本地音乐播放器",
+  "short_name": "一",
+  "description": "会随专辑封面换肤的本地音乐播放器，支持任意格式音乐（《数据科学与人工智能》结课作品）",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0E1A26",
-  "theme_color": "#0E1A26",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
   "icons": [
     {
       "src": "/static/icons/icon-192.png",

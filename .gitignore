@@ -13,3 +13,6 @@ static/covers/imp-*
 
 # WorkBuddy 预览元数据
 *.miora
+
+# 本地截图与临时工作目录
+.workbuddy/

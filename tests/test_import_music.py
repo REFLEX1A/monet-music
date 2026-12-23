@@ -111,7 +111,8 @@ def test_import_tagged_and_untagged(sandbox):
     for track in tracks:
         assert track["slug"] in palettes
         assert f".theme-{track['slug']} {{" in css
-        assert f".theme-{track['slug']}.scheme-dark {{" in css
+        # 暗色主题写在 prefers-color-scheme 媒体查询里（跟随系统，不切 .scheme-dark 类）
+        assert "prefers-color-scheme: dark" in css
 
 
 def test_dry_run_writes_nothing_and_reimport_is_idempotent(sandbox):

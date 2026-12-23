@@ -34,7 +34,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
 
 
 def test_run_detects_existing_instance(monkeypatch):
-    """端口上已经是 Monet Music：不重复启动，返回 0。"""
+    """端口上已经是「一」：不重复启动，返回 0。"""
     server = HTTPServer(("127.0.0.1", 0), _HealthHandler)
     port = server.server_address[1]
     t = threading.Thread(target=server.serve_forever, daemon=True)

@@ -1,4 +1,4 @@
-"""莫奈取色（Monet Palette）。
+"""封面取色（Cover Palette）。
 
 流程：封面图 → 量化聚类 → 选「种子色」→ 由种子色推导明/暗两套色调（tone）。
 输出一组 CSS 变量，前端通过覆盖 `--primary` 等变量实现整站实时换肤。
@@ -26,6 +26,40 @@ def hsl_hex(h: float, s: float, l: float) -> str:
     return _hex(round(r * 255), round(g * 255), round(b * 255))
 
 
+def _linear(channel: float) -> float:
+    channel /= 255.0
+    return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def luminance(hex_color: str) -> float:
+    """WCAG 相对亮度（0-1）。"""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
+    return 0.2126 * _linear(r) + 0.7152 * _linear(g) + 0.0722 * _linear(b)
+
+
+def contrast_ratio(fg: str, bg: str) -> float:
+    """WCAG 2.x 对比度：(L1 + 0.05) / (L2 + 0.05)。"""
+    a, b = luminance(fg), luminance(bg)
+    if a < b:
+        a, b = b, a
+    return round((a + 0.05) / (b + 0.05), 2)
+
+
+def _fit_contrast(h: float, s: float, light_start: float, *, against: str, minimum: float, darker: bool) -> str:
+    """从给定明度出发逐步调暗/调亮，直到与底色达到目标对比度（WCAG 2.1 AA 文本 4.5:1）。"""
+    level = light_start
+    step = -0.005 if darker else 0.005
+    for _ in range(200):
+        color = hsl_hex(h, s, level)
+        if contrast_ratio(color, against) >= minimum:
+            return color
+        if (darker and level <= 0.04) or (not darker and level >= 0.98):
+            return color
+        level += step
+    return hsl_hex(h, s, level)
+
+
 def extract_seed(cover_path: str | Path) -> dict:
     """从封面图提取种子色（主色）。"""
     img = Image.open(cover_path).convert("RGB").resize((96, 96))
@@ -48,13 +82,19 @@ def extract_seed(cover_path: str | Path) -> dict:
     return {"rgb": [r, g, b], "hex": _hex(r, g, b), "h": round(h, 1), "s": round(s, 3), "v": round(v, 3), "popularity": round(pop, 3)}
 
 
+# accent-text 的最坏情况底色：--fill-2 叠在页面/卡片底上（选中导航项、胶囊标签、MP3 强调标签都用它做底）
+_LIGHT_TINT = "#E3E3E9"  # rgba(120, 120, 128, 0.12) over #F2F2F7
+_DARK_TINT = "#323234"   # rgba(120, 120, 128, 0.24) over #1C1C1E
+
+
 def build_scheme(seed: dict, dark: bool = False) -> dict[str, str]:
     """由种子色生成一套色调方案（语义变量）。"""
     h = seed["h"]
     s = max(seed["s"], 0.38)
     if not dark:
         p_s = min(max(s, 0.50), 0.74)
-        return {
+        a_s = min(max(s, 0.50), 0.70)
+        scheme = {
             "seed": seed["hex"],
             "primary": hsl_hex(h, p_s, 0.40),
             "on-primary": "#FFFFFF",
@@ -79,9 +119,18 @@ def build_scheme(seed: dict, dark: bool = False) -> dict[str, str]:
             "grad-b": hsl_hex(h + 34, min(s, 0.40), 0.87),
             "grad-c": hsl_hex(h - 28, min(s, 0.38), 0.94),
             "shadow": hsl_hex(h, min(s, 0.5), 0.30),
+            # 界面强调色（Apple HIG 语义）：accent 用于焦点环/图标；
+            # accent-text 对最坏情况底色（--fill-2 叠页面底 _LIGHT_TINT）≥ 4.6:1（留取整余量）；
+            # accent-fill 承载白字 ≥ 4.6:1（由 _fit_contrast 逐步调暗保证）
+            "accent": hsl_hex(h, a_s, 0.45),
+            "accent-text": _fit_contrast(h, a_s, 0.42, against=_LIGHT_TINT, minimum=4.6, darker=True),
+            "accent-fill": _fit_contrast(h, a_s, 0.40, against="#FFFFFF", minimum=4.6, darker=True),
+            "accent-on": "#FFFFFF",
         }
+        return scheme
     p_s = min(max(s, 0.45), 0.72)
-    return {
+    a_s = min(max(s, 0.45), 0.68)
+    scheme = {
         "seed": seed["hex"],
         "primary": hsl_hex(h, min(p_s, 0.66), 0.72),
         "on-primary": hsl_hex(h, p_s, 0.16),
@@ -106,7 +155,14 @@ def build_scheme(seed: dict, dark: bool = False) -> dict[str, str]:
         "grad-b": hsl_hex(h + 40, min(s, 0.45), 0.14),
         "grad-c": hsl_hex(h - 25, min(s, 0.40), 0.10),
         "shadow": "#000000",
+        # 暗色：accent-text 对最坏情况底色（--fill-2 叠卡片底 _DARK_TINT）≥ 4.6:1（逐步提亮）；
+        # accent-fill 承载白字 ≥ 4.6:1（逐步调暗）
+        "accent": hsl_hex(h, a_s, 0.70),
+        "accent-text": _fit_contrast(h, a_s, 0.72, against=_DARK_TINT, minimum=4.6, darker=False),
+        "accent-fill": _fit_contrast(h, min(a_s, 0.62), 0.46, against="#FFFFFF", minimum=4.6, darker=True),
+        "accent-on": "#FFFFFF",
     }
+    return scheme
 
 
 def build_palette(cover_path: str | Path) -> dict:
@@ -122,16 +178,28 @@ def build_palette(cover_path: str | Path) -> dict:
     }
 
 
-def _vars_block(scheme: dict[str, str], indent: str = "  ") -> str:
-    return "\n".join(f"{indent}--{k}: {v};" for k, v in scheme.items())
+_THEME_KEYS = ("seed", "accent", "accent-text", "accent-fill", "accent-on")
+
+
+def _theme_block(scheme: dict[str, str], indent: str = "  ") -> str:
+    return "\n".join(f"{indent}--{k}: {scheme[k]};" for k in _THEME_KEYS if k in scheme)
 
 
 def themes_css(palettes: dict[str, dict]) -> str:
-    """把全部主题写成 CSS：`.theme-{slug}`（亮色）与 `.theme-{slug}.scheme-dark`（暗色）。"""
+    """把全部主题写成 CSS：`.theme-{slug}`（亮色）+ 同选择器的暗色媒体查询。
+
+    只输出界面真正要用的强调色（Apple HIG 语义：accent / accent-text / accent-fill / accent-on），
+    中性色由 desktop.css 的语义色板按系统外观提供，二者互不覆盖。
+    """
     chunks = ["/* 自动生成：scripts/seed_demo.py → app.services.palette.themes_css（请勿手改） */"]
     for slug, pal in palettes.items():
-        chunks.append(f".theme-{slug} {{\n{_vars_block(pal['light'])}\n}}")
-        chunks.append(f".theme-{slug}.scheme-dark {{\n  color-scheme: dark;\n{_vars_block(pal['dark'])}\n}}")
+        light, dark = pal["light"], pal["dark"]
+        chunks.append(f".theme-{slug} {{\n{_theme_block(light)}\n}}")
+        chunks.append(
+            "@media (prefers-color-scheme: dark) {\n"
+            f"  .theme-{slug} {{\n{_theme_block(dark, '    ')}\n  }}\n"
+            "}"
+        )
     return "\n\n".join(chunks) + "\n"
 
 

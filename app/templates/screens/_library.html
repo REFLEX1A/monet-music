@@ -1,27 +1,26 @@
 {% from "partials/_icons.html" import icon %}
-{% set theme_slug = theme_slug|default('mist') %}
 <div class="screen library">
   <header class="page-head">
     <div>
-      <p class="eyebrow">我的音乐</p>
-      <h1 class="large-title">资料库</h1>
+      <p class="page-eyebrow">我的音乐</p>
+      <h1 class="page-title">资料库</h1>
     </div>
     <div class="head-actions">
-      <span class="soft-pill">{{ total_count }} 首 · 本地</span>
-      <button class="btn-primary" type="button" data-upload-pick>{{ icon('upload', 17) }}<span>上传无损音乐</span></button>
+      <span class="pill-tag">{{ total_count }} 首 · 本地</span>
+      <button class="btn btn--prominent" type="button" data-upload-pick>{{ icon('upload', 18) }}<span>上传音乐</span></button>
     </div>
   </header>
 
   <input type="file" id="upload-input" data-upload-input hidden multiple
-         accept=".flac,.wav,.aiff,.aif,.m4a,.ape,.wv,audio/flac,audio/wav,audio/aiff,audio/x-aiff">
+         accept="audio/*,.mp3,.flac,.wav,.m4a,.aac,.ogg,.oga,.opus,.aiff,.aif,.ape,.wv,.wma,.mka,.tta,.mpc,.mp2,.ac3">
 
-  <section class="upload-zone" data-upload-zone tabindex="0" role="button" aria-label="上传无损音乐：点击选择或把文件拖到这里">
-    <span class="upload-ic">{{ icon('upload', 24) }}</span>
+  <section class="upload-zone" data-upload-zone tabindex="0" role="button" aria-label="上传音乐：点击选择或把文件拖到这里">
+    <span class="upload-ic" aria-hidden="true">{{ icon('upload', 24) }}</span>
     <div class="upload-copy">
-      <strong>把无损音乐拖到这里，或点击选择文件</strong>
-      <p>支持 FLAC / WAV / AIFF / ALAC(M4A) / APE / WavPack · 单文件不超过 300 MB · 只保存在本机，不上传云端</p>
+      <strong>把音乐拖到这里，或点击选择文件</strong>
+      <p>任何格式都可以：MP3 / FLAC / WAV / M4A / AAC / OGG / OPUS / AIFF / APE / WV / WMA 等 · 单文件不超过 300 MB · 浏览器不能直接播放的会自动转成 FLAC · 只保存在本机，不上传云端</p>
     </div>
-    <span class="upload-browse">选择文件</span>
+    <span class="upload-browse" aria-hidden="true">选择文件</span>
   </section>
 
   <div class="upload-progress" data-upload-progress hidden>
@@ -30,13 +29,13 @@
   </div>
   <ul class="upload-results" data-upload-results hidden aria-live="polite"></ul>
 
-  <form class="lib-toolbar" method="get" action="/library" role="search">
-    {{ icon('search', 16) }}
+  <form class="field lib-toolbar" method="get" action="/library" role="search">
+    {{ icon('search', 17) }}
     <input type="search" name="q" value="{{ query }}" placeholder="在 {{ total_count }} 首曲目里筛选：歌名 / 艺人 / 专辑 / 流派" aria-label="筛选曲库" autocomplete="off">
     {% if query %}
     <a class="clear-q" href="/library">清除筛选</a>
     {% endif %}
-    <button type="submit">筛选</button>
+    <button class="btn btn--plain btn--small" type="submit">筛选</button>
   </form>
 
   <div class="lib-section">
@@ -49,7 +48,7 @@
       <span>#</span><span>曲目</span><span class="col-album">专辑</span><span class="col-genre">流派</span><span class="col-bpm">BPM</span><span>时长</span><span>格式</span><span></span>
     </div>
     {% for t in tracks %}
-    <a class="lib-row track-row {{ 'is-playing' if t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+    <a class="lib-row track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
       <span class="lib-idx">{{ '%02d'|format(loop.index) }}</span>
       <span class="lib-track">
         <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
@@ -63,15 +62,15 @@
       <span class="lib-bpm col-bpm">{{ t.bpm }}</span>
       <span class="track-dur">{{ t.duration_sec|mmss }}</span>
       <span class="fmt-chip {{ 'lossless' if (t.audio|fmt_label) in ['FLAC','WAV','AIFF','M4A','APE','WV'] else '' }}">{{ t.audio|fmt_label }}</span>
-      <span class="play-dot">{{ icon('play', 13) }}</span>
+      <span class="play-dot" aria-hidden="true">{{ icon('play', 13) }}</span>
     </a>
     {% else %}
     <div class="lib-empty">
-      <p>{% if query %}没有找到匹配 “{{ query }}” 的歌曲。{% else %}曲库还是空的，上传一首无损音乐试试。{% endif %}</p>
-      {% if query %}<a class="ghost-btn" href="/library">查看全部曲目</a>{% endif %}
+      <p>{% if query %}没有找到匹配 “{{ query }}” 的歌曲。{% else %}曲库还是空的，上传一首歌试试。{% endif %}</p>
+      {% if query %}<a class="btn btn--tinted" href="/library">查看全部曲目</a>{% endif %}
     </div>
     {% endfor %}
   </div>
 
-  <p class="lib-foot">无损文件保存在本机 <b>data/music</b>：FLAC / WAV 直接播放；AIFF / ALAC / APE / WavPack 上传时无损转为 FLAC 以兼容浏览器。演示曲目与封面由程序生成，仅用于课程展示。</p>
+  <p class="lib-foot">音乐文件保存在本机 <b>data/music</b>：浏览器能直接播放的格式原样保存；AIFF / ALAC / APE / WMA 等上传时自动转成 FLAC 以兼容浏览器。默认演示曲《無能》为课程展示用，可随时上传你自己的音乐替换。</p>
 </div>

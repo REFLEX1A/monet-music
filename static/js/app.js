@@ -1,5 +1,5 @@
-/* Monet Music 前端交互：播放内核、底部播放条、封面翻面、收藏、AI 电台、无损音乐上传。
-   莫奈主题切换由 themes.css 的 .theme-* 类在服务端渲染完成。 */
+/* 一 · 前端交互：播放内核、底部播放条、封面翻面、收藏、AI 电台、任意格式音乐上传。
+   封面主题切换由 themes.css 的 .theme-* 类在服务端渲染完成。 */
 (() => {
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -231,10 +231,10 @@
       listEl.innerHTML = (data.items || []).map((it) => `
         <a class="result-item" href="/player/${it.id}">
           <img src="${esc(it.cover)}" alt="">
-          <div class="track-main">
-            <div class="track-title">${esc(it.title)}</div>
-            <div class="track-sub">${esc(it.artist)} · ${esc(it.reason)}</div>
-          </div>
+          <span class="track-main">
+            <span class="track-title">${esc(it.title)}</span>
+            <span class="track-sub">${esc(it.artist)} · ${esc(it.reason)}</span>
+          </span>
           <span class="play-dot">${PLAY_SVG}</span>
         </a>`).join('');
     }
@@ -246,7 +246,7 @@
     }
   }
 
-  // ── 资料库：上传无损音乐 ──
+  // ── 资料库：上传任意格式音乐（浏览器不能直接播放的由服务端转 FLAC） ──
   const uploadInput = $('[data-upload-input]');
   const uploadZone = $('[data-upload-zone]');
   const upProgress = $('[data-upload-progress]');
@@ -256,7 +256,6 @@
   if (uploadInput && upResults) {
     const STORE_KEY = 'monet-upload-results';
     const MAX_BYTES = 300 * 1024 * 1024;
-    const UPLOAD_RE = /\.(flac|wav|aiff?|m4a|ape|wv)$/i;
     let uploading = false;
 
     const RESULT_META = {
@@ -273,7 +272,7 @@
         if (r.status === 'failed') {
           detail = r.error || '导入失败';
         } else if (r.transcoded) {
-          detail = `${r.source_format || '无损'} → FLAC（无损转码，兼容浏览器播放）`;
+          detail = `${r.source_format || '该格式'} → FLAC（浏览器不能直接播放，已自动转码）`;
         } else {
           detail = `${r.format || '音频'} · 已保存到 data/music，可直接播放`;
         }
@@ -328,9 +327,7 @@
       const results = [];
       const queue = [];
       files.forEach((f) => {
-        if (!UPLOAD_RE.test(f.name)) {
-          results.push({ file: f.name, status: 'failed', error: '不是支持的无损格式（FLAC / WAV / AIFF / ALAC-M4A / APE / WV）' });
-        } else if (!f.size) {
+        if (!f.size) {
           results.push({ file: f.name, status: 'failed', error: '空文件' });
         } else if (f.size > MAX_BYTES) {
           results.push({ file: f.name, status: 'failed', error: '文件超过 300 MB 上限' });

@@ -1,16 +1,23 @@
 """本地音乐导入核心：读标签、抽/生成封面、推断氛围、写库、重算莫奈调色板。
 
-支持：mp3 / flac / m4a / ogg / wav（命令行批量扫描目录），
-以及网页上传无损格式时复用的 register_track（FLAC / WAV / AIFF / ALAC / APE / WV）。
+格式策略（「任何格式都能听」）由「浏览器能不能直接播」决定，而不是扩展名白名单：
+- 读元数据：mutagen 读标签与时长（MP3 / FLAC / WAV / M4A / OGG / Opus / AIFF / APE / WV / WMA /
+  TTA / AAC …），读不出的容器（如 mka）退回用 ffmpeg 探测时长；
+- 浏览器原生能播的（MP3 / FLAC / WAV / OGG / Opus / AAC-M4A）原样保存，不转码；
+- 其余（ALAC、AIFF、APE、WavPack、WMA、AC-3、TTA、mka …）用 ffmpeg 解码后无损封进 FLAC：
+  解码后的 PCM 逐位保留，不产生二次有损；代价是文件体积会比原来的有损格式大。
 """
 from __future__ import annotations
 
+import base64
 import colorsys
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,11 +27,16 @@ from PIL import Image, ImageDraw, ImageFilter
 from ..core import config, database
 from . import library, palette, seed as seed_service
 
-AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".ogg", ".wav"}
-# 网页上传支持的无损格式：FLAC/WAV 浏览器可直接播放；其余在上传时无损转为 FLAC
-LOSSLESS_EXTS = {".flac", ".wav", ".aiff", ".aif", ".m4a", ".ape", ".wv"}
-NATIVE_PLAY_EXTS = {".flac", ".wav"}
+# 命令行扫描目录时识别的扩展名
+AUDIO_EXTS = {
+    ".mp3", ".flac", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".aiff", ".aif",
+    ".ape", ".wv", ".wma", ".mka", ".mpc", ".tta", ".dsf", ".dff", ".ac3", ".mp2",
+}
+# 浏览器（Chrome / Edge / Firefox / Safari 现代版）原生可播放
+NATIVE_PLAY_EXTS = {".mp3", ".flac", ".wav", ".ogg", ".oga", ".opus"}
 DEFAULT_BPM = 90
+_FFMPEG_DURATION = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
+_ID3_KINDS = {"MP3", "WAVE", "AIFF", "TrueAudio", "AAC", "DSF", "DSDIFF"}
 
 # 流派关键词 → 氛围标签（标签取值与 ai_dj.MOOD_RULES 的目标氛围保持一致，便于规则引擎命中）
 GENRE_MOOD_RULES: list[tuple[tuple[str, ...], list[str]]] = [
@@ -43,7 +55,7 @@ GENRE_MOOD_RULES: list[tuple[tuple[str, ...], list[str]]] = [
 # ────────────────────────── 标签读取 ──────────────────────────
 
 def _first(tags, keys: tuple[str, ...]) -> str | None:
-    """从 Vorbis / MP4 这类「键 → 值列表」的标签里取第一个非空值。"""
+    """从「键 → 值或值列表」的标签里取第一个非空值（Vorbis / APEv2 / ASF 通用）。"""
     if tags is None:
         return None
     for key in keys:
@@ -62,7 +74,7 @@ def _first(tags, keys: tuple[str, ...]) -> str | None:
 
 
 def _id3_text(tags, frame_id: str) -> str | None:
-    """从 ID3 标签（mp3 / wav）里取文本帧。"""
+    """从 ID3 标签（mp3 / wav / aiff / aac）里取文本帧。"""
     if tags is None:
         return None
     try:
@@ -82,7 +94,7 @@ def _id3_text(tags, frame_id: str) -> str | None:
 
 
 def _extract_cover(raw) -> tuple[bytes, str] | None:
-    """返回 (图片字节, mime) 或 None。"""
+    """返回 (图片字节, mime) 或 None：FLAC 图片块 / MP4 covr / ID3 APIC / Ogg 图片块 / APEv2 封面。"""
     kind = type(raw).__name__
     tags = getattr(raw, "tags", None)
 
@@ -98,11 +110,37 @@ def _extract_cover(raw) -> tuple[bytes, str] | None:
             mime = "image/png" if getattr(item, "imageformat", None) == 14 else "image/jpeg"
             return bytes(item), mime
 
-    if tags is not None and hasattr(tags, "getall"):  # ID3：mp3 / wav
-        apics = tags.getall("APIC")
+    if kind in ("OggVorbis", "OggOpus") and tags is not None:  # base64 的 FLAC METADATA_BLOCK_PICTURE
+        blocks = tags.get("metadata_block_picture")
+        if blocks:
+            try:
+                from mutagen.flac import Picture
+
+                pic = Picture(base64.b64decode(blocks[0]))
+                return bytes(pic.data), (pic.mime or "image/jpeg")
+            except Exception:  # noqa: BLE001 —— 图片块异常时当作无封面
+                pass
+
+    if tags is not None and hasattr(tags, "getall"):  # ID3：mp3 / wav / aiff
+        try:
+            apics = tags.getall("APIC")
+        except Exception:  # noqa: BLE001
+            apics = []
         if apics:
             apic = apics[0]
             return bytes(apic.data), (apic.mime or "image/jpeg")
+
+    if tags is not None and kind in ("APEv2", "WavPack", "MonkeysAudio"):  # APEv2: "filename\\0<二进制>"
+        try:
+            cov = tags.get("Cover Art (Front)") or tags.get("cover art (front)")
+            payload = bytes(cov)
+            if b"\0" in payload:
+                payload = payload.split(b"\0", 1)[1]
+            if payload:
+                mime = "image/png" if payload[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+                return payload, mime
+        except Exception:  # noqa: BLE001
+            pass
     return None
 
 
@@ -116,48 +154,116 @@ def _parse_bpm(text: str | None) -> int | None:
     return value if 40 <= value <= 240 else None
 
 
+def _tags_of(raw) -> tuple[dict, str | None]:
+    """按容器类型取 title / artist / album / genre / bpm 文本。"""
+    kind = type(raw).__name__
+    tags = getattr(raw, "tags", None)
+    if tags is None:
+        return {"title": None, "artist": None, "album": None, "genre": None, "bpm_text": None}, tags
+    if kind in _ID3_KINDS and hasattr(tags, "getall"):
+        return {
+            "title": _id3_text(tags, "TIT2"),
+            "artist": _id3_text(tags, "TPE1"),
+            "album": _id3_text(tags, "TALB"),
+            "genre": _id3_text(tags, "TCON"),
+            "bpm_text": _id3_text(tags, "TBPM"),
+        }, tags
+    if kind == "MP4":
+        return {
+            "title": _first(tags, ("\xa9nam", "title")),
+            "artist": _first(tags, ("\xa9ART", "artist")),
+            "album": _first(tags, ("\xa9alb", "album")),
+            "genre": _first(tags, ("\xa9gen", "genre")),
+            "bpm_text": _first(tags, ("tmpo", "bpm")),
+        }, tags
+    if kind == "ASF":  # wma / asf
+        return {
+            "title": _first(tags, ("Title", "title")),
+            "artist": _first(tags, ("Author", "WM/AlbumArtist", "WM/Composer")),
+            "album": _first(tags, ("WM/AlbumTitle",)),
+            "genre": _first(tags, ("WM/Genre",)),
+            "bpm_text": _first(tags, ("WM/BeatsPerMinute",)),
+        }, tags
+    # Vorbis Comment / APEv2：键大小写不敏感，统一按小写/首字母大写都试一遍
+    return {
+        "title": _first(tags, ("title", "Title", "TITLE")),
+        "artist": _first(tags, ("artist", "Artist", "ARTIST", "albumartist", "Album Artist")),
+        "album": _first(tags, ("album", "Album", "ALBUM")),
+        "genre": _first(tags, ("genre", "Genre", "GENRE")),
+        "bpm_text": _first(tags, ("bpm", "BPM", "tbpm", "TBPM")),
+    }, tags
+
+
+def ffmpeg_duration(path: Path) -> int:
+    """用 ffmpeg 读取时长（秒）；读不出返回 0。"""
+    exe = ffmpeg_exe()
+    if not exe:
+        return 0
+    try:
+        proc = subprocess.run(
+            [exe, "-hide_banner", "-nostdin", "-i", str(path)],
+            capture_output=True, text=True, errors="ignore", timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    match = _FFMPEG_DURATION.search(proc.stderr or "")
+    if not match:
+        return 0
+    hours, minutes, seconds = match.groups()
+    total = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    return int(round(total)) if total > 0 else 0
+
+
 def read_meta(path: Path) -> dict:
-    """读取一个音频文件的元数据；无法识别时抛 ValueError。"""
-    raw = mutagen.File(str(path))
+    """读取一个音频文件的元数据；无法识别时抛 ValueError。
+
+    mutagen 不认识的容器（如 mka）会退回 ffmpeg 探测时长，标签留空、由文件名兜底。
+    """
+    raw = None
+    try:
+        raw = mutagen.File(str(path))
+    except Exception:  # noqa: BLE001 —— 损坏文件在 mutagen 里可能抛各种异常
+        raw = None
+
     if raw is None:
-        raise ValueError("无法识别的音频格式或文件已损坏")
+        duration = ffmpeg_duration(path)
+        if duration <= 0:
+            raise ValueError("无法识别的音频格式或文件已损坏")
+        return {"title": "", "artist": "", "album": "", "genre": "", "bpm": None,
+                "duration": duration, "cover": None}
 
     info = getattr(raw, "info", None)
-    duration = int(round(float(getattr(info, "length", 0) or 0)))
+    length = float(getattr(info, "length", 0) or 0)
+    duration = int(round(length)) if length > 0 else 0
+    if duration <= 0:
+        duration = ffmpeg_duration(path)
     if duration <= 0:
         raise ValueError("无法读取音频时长")
 
-    kind = type(raw).__name__
-    tags = getattr(raw, "tags", None)
-
-    if kind in ("MP3", "WAVE"):
-        title = _id3_text(tags, "TIT2")
-        artist = _id3_text(tags, "TPE1")
-        album = _id3_text(tags, "TALB")
-        genre = _id3_text(tags, "TCON")
-        bpm_text = _id3_text(tags, "TBPM")
-    elif kind == "MP4":
-        title = _first(tags, ("\xa9nam", "title"))
-        artist = _first(tags, ("\xa9ART", "artist"))
-        album = _first(tags, ("\xa9alb", "album"))
-        genre = _first(tags, ("\xa9gen", "genre"))
-        bpm_text = _first(tags, ("tmpo", "bpm"))
-    else:  # FLAC / OggVorbis / OggOpus：Vorbis Comment，键为小写
-        title = _first(tags, ("title",))
-        artist = _first(tags, ("artist", "albumartist"))
-        album = _first(tags, ("album",))
-        genre = _first(tags, ("genre",))
-        bpm_text = _first(tags, ("bpm", "tbpm"))
-
+    texts, _tags = _tags_of(raw)
     return {
-        "title": title or "",
-        "artist": artist or "",
-        "album": album or "",
-        "genre": genre or "",
-        "bpm": _parse_bpm(bpm_text),
+        "title": texts["title"] or "",
+        "artist": texts["artist"] or "",
+        "album": texts["album"] or "",
+        "genre": texts["genre"] or "",
+        "bpm": _parse_bpm(texts["bpm_text"]),
         "duration": duration,
         "cover": _extract_cover(raw),
     }
+
+
+def is_browser_playable(path: Path, ext: str | None = None) -> bool:
+    """内容层面判断浏览器能否直接播放：原生容器 + 常见编码；M4A 里只有 AAC 能直接播（ALAC 需转 FLAC）。"""
+    ext = (ext or path.suffix).lower()
+    if ext == ".m4a":
+        raw = None
+        try:
+            raw = mutagen.File(str(path))
+        except Exception:  # noqa: BLE001
+            raw = None
+        codec = (getattr(getattr(raw, "info", None), "codec", "") or "").lower()
+        return codec.startswith("mp4a") or codec == "aac"  # mp4a.40.2 = AAC-LC；alac 返回 False
+    return ext in NATIVE_PLAY_EXTS
 
 
 # ────────────────────────── 封面与标签推断 ──────────────────────────
@@ -247,6 +353,50 @@ def generate_cover(seed_text: str, out_path: Path, size: int = 600) -> None:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.convert("RGB").save(out_path, "PNG", optimize=True)
+
+
+# ────────────────────────── 转码 ──────────────────────────
+
+def transcode_to_flac(src: Path, dest: Path, cover: tuple[bytes, str] | None = None) -> None:
+    """把任意 ffmpeg 能解码的音频转成 FLAC（无损封装解码后的 PCM），并尽量补回封面。
+
+    失败时抛 ValueError，并清理未完成的输出文件。
+    """
+    exe = ffmpeg_exe()
+    if not exe:
+        raise ValueError("这个格式浏览器不能直接播放，且未找到 ffmpeg，无法转为 FLAC；请改传 MP3 / FLAC / WAV / M4A 等浏览器原生格式")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        exe, "-y", "-v", "error", "-nostdin", "-i", str(src),
+        "-map", "0:a:0", "-map_metadata", "0", "-vn",
+        "-c:a", "flac", "-compression_level", "5",
+        str(dest),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, errors="ignore", timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        dest.unlink(missing_ok=True)
+        raise ValueError(f"转码失败：{exc}") from exc
+    if proc.returncode != 0 or not dest.exists() or dest.stat().st_size < 64:
+        dest.unlink(missing_ok=True)
+        tail = [line for line in (proc.stderr or "").strip().splitlines() if line.strip()]
+        raise ValueError("无法解码这个文件：" + (tail[-1] if tail else "ffmpeg 没有读到音频流"))
+    # ffmpeg 只取了音频流；内嵌封面用 mutagen 补写到 FLAC，保留「封面决定主题色」链路
+    if cover:
+        data, mime = cover
+        try:
+            from mutagen.flac import FLAC, Picture
+
+            flac = FLAC(str(dest))
+            if not flac.pictures:
+                pic = Picture()
+                pic.type = 3
+                pic.mime = mime or "image/jpeg"
+                pic.data = data
+                flac.add_picture(pic)
+                flac.save()
+        except Exception:  # noqa: BLE001 —— 封面补写失败不影响音频播放
+            pass
 
 
 # ────────────────────────── 写库与调色板 ──────────────────────────
@@ -357,7 +507,10 @@ def import_music(
     dry_run: bool = False,
     log=print,
 ) -> dict:
-    """扫描目录并导入；返回 {'total', 'added', 'updated', 'failed'}。"""
+    """扫描目录并导入（浏览器不能直接播的格式自动转成 FLAC 存入曲库）。
+
+    返回 {'total', 'added', 'updated', 'failed'}。
+    """
     music_root = config.MUSIC_DIR
     music_root.mkdir(parents=True, exist_ok=True)
     scan_dir = Path(music_dir or music_root)
@@ -376,35 +529,46 @@ def import_music(
     touched: set[str] = set()
 
     for path in files:
-        # 统一相对 data/music 计算路径：/media 挂载的是 data/music，库外文件先复制进来
-        try:
-            rel = path.resolve().relative_to(music_root.resolve()).as_posix()
-        except ValueError:
-            if dry_run:
-                rel = path.name
-            else:
-                path = _copy_into_library(path, music_root)
-                rel = path.relative_to(music_root).as_posix()
-        slug = make_slug(rel)
+        ext = path.suffix.lower()
+        native = is_browser_playable(path, ext)
         try:
             if dry_run:
                 meta = read_meta(path)
                 title = meta["title"] or path.stem
                 artist = meta["artist"] or "未知艺人"
                 bpm = meta["bpm"] or DEFAULT_BPM
+                slug = make_slug(path.name)
                 tag = "更新" if slug in existing_slugs else "新增"
                 stats["updated" if slug in existing_slugs else "added"] += 1
+                note = "" if native else "，将转为 FLAC"
                 log(f"  [{tag}] {title} — {artist}（{bpm} BPM，{meta['duration']} 秒，"
-                    f"封面：{'内嵌' if meta['cover'] else '生成'}）")
+                    f"封面：{'内嵌' if meta['cover'] else '生成'}{note}）")
                 continue
-            res = register_track(path, rel, moods=moods)
+
+            if native:
+                # 统一相对 data/music 计算路径：/media 挂载的是 data/music，库外文件先复制进来
+                try:
+                    rel = path.resolve().relative_to(music_root.resolve()).as_posix()
+                except ValueError:
+                    path = _copy_into_library(path, music_root)
+                    rel = path.relative_to(music_root).as_posix()
+                res = register_track(path, rel, moods=moods)
+            else:
+                meta = read_meta(path)  # 读封面、时长；坏文件在这里就失败
+                dest = music_root / f"{path.stem}.flac"
+                if dest.exists() and make_slug(dest.name) not in existing_slugs:
+                    # 同名但库里没有对应曲目：追加短哈希，避免覆盖已有文件
+                    dest = music_root / f"{path.stem}-{make_slug(path.name)[4:]}.flac"
+                if not dest.exists():  # 已在库里的同名 FLAC 直接复用，只更新元数据
+                    transcode_to_flac(path, dest, meta["cover"])
+                res = register_track(dest, dest.name, moods=moods)
         except Exception as exc:  # noqa: BLE001 —— 单个文件失败不影响其他文件
             stats["failed"] += 1
-            log(f"  [失败] {rel}：{exc}")
+            log(f"  [失败] {path.name}：{exc}")
             continue
         tag = "新增" if res["added"] else "更新"
         stats["added" if res["added"] else "updated"] += 1
-        touched.add(slug)
+        touched.add(res["slug"])
         log(f"  [{tag}] {res['title']} — {res['artist']}（{res['duration']} 秒）")
 
     if not dry_run and touched:

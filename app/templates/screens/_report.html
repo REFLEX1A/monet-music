@@ -1,16 +1,15 @@
 {% from "partials/_icons.html" import icon %}
-{% set theme_slug = theme_slug|default('violet') %}
 <div class="screen report">
   <header class="page-head">
     <div>
-      <p class="eyebrow">听歌报告</p>
-      <h1 class="large-title">本周回顾</h1>
+      <p class="page-eyebrow">听歌报告</p>
+      <h1 class="page-title">本周回顾</h1>
     </div>
-    <span class="date-pill">{{ r.period_label }}</span>
+    <span class="pill-tag">{{ r.period_label }}</span>
   </header>
 
   <div class="report-grid">
-    <section class="hero-card">
+    <section class="card hero-card">
       <div class="hero-top">
         <span class="hero-label">本周聆听</span>
         {% if r.delta_pct is not none %}
@@ -39,7 +38,7 @@
     </section>
 
     <div class="card mini-stat">
-      <span class="stat-ic">{{ icon('radio', 15) }}</span>
+      <span class="stat-ic" aria-hidden="true">{{ icon('radio', 16) }}</span>
       <small>最常听艺人</small>
       <strong>{{ r.top_artist }}</strong>
       <em>{{ r.top_artist_count }} 次播放</em>
@@ -62,7 +61,7 @@
 
     <section class="ai-card">
       <div class="ai-head">
-        <span class="ai-ic">{{ icon('sparkles', 13) }}</span>
+        <span class="ai-ic" aria-hidden="true">{{ icon('sparkles', 14) }}</span>
         <strong>AI 小结</strong>
         <span class="ai-tag">规则引擎</span>
       </div>

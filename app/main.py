@@ -19,12 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
 
 WEEKDAYS_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
-RECO_REASONS = {
-    "amber": "适合傍晚的松弛 Lo-fi",
-    "jade": "夜色里的氛围电子",
-    "violet": "通勤路上的合成器律动",
-    "mist": "清晨醒来的原声吉他",
-}
 DEFAULT_AI_PROMPT = "夜晚睡前放松"
 
 
@@ -53,11 +47,11 @@ def palettes() -> dict:
         if palettes_file.exists():
             _palettes_cache = json.loads(palettes_file.read_text(encoding="utf-8"))
         else:
-            _palettes_cache = {
-                t["slug"]: palette.build_palette(config.COVER_DIR / f"{t['slug']}.png")
-                for t in demo_assets.TRACKS
-                if (config.COVER_DIR / f"{t['slug']}.png").exists()
-            }
+            _palettes_cache = {}
+            for t in demo_assets.TRACKS:
+                cover = config.ROOT / t["cover"].lstrip("/")
+                if cover.exists():
+                    _palettes_cache[t["slug"]] = palette.build_palette(cover)
     for track in library.all_tracks():
         if track["slug"] not in _palettes_cache:
             cover = config.ROOT / track["cover"].lstrip("/")
@@ -66,12 +60,15 @@ def palettes() -> dict:
     return _palettes_cache
 
 
-def _theme_slug(preferred: str) -> str:
-    """优先使用页面设定的主题曲目；该曲目不在曲库时退回任一可用主题。"""
+def _theme_slug(preferred: str | None = None) -> str:
+    """优先使用当前曲目的主题；不在调色板里时退回任一可用主题（空曲库返回空串，用默认强调色）。"""
     pal = palettes()
-    if preferred in pal:
+    if preferred and preferred in pal:
         return preferred
-    return next(iter(pal), preferred)
+    now = _now_playing()
+    if now and now["slug"] in pal:
+        return now["slug"]
+    return next(iter(pal), "")
 
 
 def _today_label() -> str:
@@ -79,8 +76,20 @@ def _today_label() -> str:
     return f"{today.month}月{today.day}日 · {WEEKDAYS_CN[today.weekday()]}"
 
 
+def _demo_slug() -> str:
+    return demo_assets.TRACKS[0]["slug"] if demo_assets.TRACKS else ""
+
+
 def _now_playing() -> dict | None:
-    return library.get_track_by_slug("jade") or (library.all_tracks() or [None])[0]
+    """默认播放对象：演示曲目在库里就用它，否则用曲库第一首（上传/替换曲库后仍然成立）。"""
+    return library.get_track_by_slug(_demo_slug()) or (library.all_tracks() or [None])[0]
+
+
+def _reco_reason(track: dict) -> str:
+    moods = track.get("moods") or []
+    if moods:
+        return f"贴合「{moods[0]}」的氛围"
+    return "来自你的本地曲库"
 
 
 def _next_url(track: dict | None) -> str:
@@ -93,26 +102,19 @@ def _next_url(track: dict | None) -> str:
 
 def home_context() -> dict:
     tracks = library.all_tracks()
-    by_slug = {t["slug"]: t for t in tracks}
     now = _now_playing()
-    featured = by_slug.get("amber") or tracks[0]
-    recent = library.recent_tracks(3) or tracks[:3]
-    recommended = [
-        {"track": by_slug[slug], "reason": RECO_REASONS[slug]}
-        for slug in ("amber", "jade", "violet")
-        if slug in by_slug
-    ]
-    pal = palettes()[featured["slug"]]
+    featured = now or (tracks[0] if tracks else None)
+    recent = library.recent_tracks(4) or tracks[:4]
+    recommended = [{"track": t, "reason": _reco_reason(t)} for t in tracks[:4]]
+    pal = palettes().get(featured["slug"]) if featured else None
     return {
         "recent": recent,
         "recommended": recommended,
         "now_playing": now,
-        "theme_slug": featured["slug"],
-        "scheme_dark": False,
-        "theme_track": featured["title"],
-        "swatches": pal["swatches"],
-        "seed_hex": pal["seed"]["hex"],
-        "mini_progress": 36,
+        "theme_slug": _theme_slug(featured["slug"] if featured else None),
+        "theme_track": featured["title"] if featured else "—",
+        "swatches": pal["swatches"] if pal else [],
+        "seed_hex": pal["seed"]["hex"] if pal else "—",
         "today_label": _today_label(),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
@@ -124,7 +126,7 @@ def player_context(track_id: int) -> dict | None:
     if not track:
         return None
     prev_track, next_track = library.neighbors(track_id)
-    pal = palettes()[track["slug"]]
+    pal = palettes().get(track["slug"]) or palette.build_palette(config.ROOT / track["cover"].lstrip("/"))
     dark = pal["dark"]
     return {
         "track": track,
@@ -135,11 +137,8 @@ def player_context(track_id: int) -> dict | None:
         "seed_hex": pal["seed"]["hex"],
         "swatch_hexes": [dark["primary"], dark["tertiary"], dark["secondary"],
                          dark["primary-container"], dark["surface-highest"]],
-        "progress_pct": 38,
-        "progress_sec": 93,
         "now_playing": _now_playing(),
         "theme_slug": track["slug"],
-        "scheme_dark": True,
         "next_url": f"/player/{next_track['id']}",
         "prev_url": f"/player/{prev_track['id']}",
     }
@@ -162,12 +161,9 @@ def library_context(q: str | None = None) -> dict:
         "total_count": len(all_tracks),
         "query": query,
         "now_playing": now,
-        "theme_slug": _theme_slug("mist"),
-        "scheme_dark": False,
-        "preview_mode": False,
+        "theme_slug": _theme_slug(),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
-        "mini_progress": 36,
     }
 
 
@@ -175,12 +171,10 @@ def report_context() -> dict:
     now = _now_playing()
     return {
         "r": analytics.weekly_report(),
-        "theme_slug": _theme_slug("violet"),
-        "scheme_dark": False,
+        "theme_slug": _theme_slug(),
         "now_playing": now,
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
-        "mini_progress": 36,
     }
 
 
@@ -207,11 +201,9 @@ def ai_context(prompt: str | None = None) -> dict:
         "ai_enabled": config.AI_ENABLED,
         "ai_model": config.AI_MODEL or "—",
         "now_playing": now,
-        "theme_slug": _theme_slug("coral"),
-        "scheme_dark": False,
+        "theme_slug": _theme_slug(),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
-        "mini_progress": 36,
     }
 
 
@@ -223,7 +215,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Monet Music · 莫奈音乐", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.4.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

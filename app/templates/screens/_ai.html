@@ -1,12 +1,11 @@
 {% from "partials/_icons.html" import icon %}
-{% set theme_slug = theme_slug|default('coral') %}
 <div class="screen ai-page">
   <header class="page-head">
     <div>
-      <p class="eyebrow">AI 精选电台</p>
-      <h1 class="large-title">AI 电台</h1>
+      <p class="page-eyebrow">AI 精选电台</p>
+      <h1 class="page-title">AI 电台</h1>
     </div>
-    <span class="soft-pill">{{ 'LLM 已连接' if ai_enabled else '本地规则引擎' }}</span>
+    <span class="pill-tag {{ 'pill-tag--accent' if ai_enabled else '' }}">{{ 'LLM 已连接' if ai_enabled else '本地规则引擎' }}</span>
   </header>
 
   <div class="ai-layout">
@@ -22,7 +21,7 @@
           <button class="chip" type="button" data-chip="专注学习，别太吵">专注学习</button>
           <button class="chip" type="button" data-chip="通勤路上">通勤路上</button>
         </div>
-        <button class="generate-btn" type="submit">{{ icon('sparkles', 17) }}<span>生成歌单</span></button>
+        <button class="generate-btn" type="submit">{{ icon('sparkles', 18) }}<span>生成歌单</span></button>
       </form>
 
       <p class="lib-foot" id="ai-engine-note">
@@ -36,7 +35,7 @@
 
     <section class="card result-card" id="ai-result">
       <div class="result-top">
-        <span class="result-badge">{{ icon('radio', 15) }}</span>
+        <span class="result-badge" aria-hidden="true">{{ icon('radio', 16) }}</span>
         <div class="result-name">{{ playlist.name }}</div>
       </div>
       <p class="result-intro">{{ playlist.intro }}</p>
@@ -44,11 +43,11 @@
         {% for it in items %}
         <a class="result-item" href="/player/{{ it.id }}">
           <img src="{{ it.cover }}" alt="">
-          <div class="track-main">
-            <div class="track-title">{{ it.title }}</div>
-            <div class="track-sub">{{ it.artist }} · {{ it.reason }}</div>
-          </div>
-          <span class="play-dot">{{ icon('play', 12) }}</span>
+          <span class="track-main">
+            <span class="track-title">{{ it.title }}</span>
+            <span class="track-sub">{{ it.artist }} · {{ it.reason }}</span>
+          </span>
+          <span class="play-dot" aria-hidden="true">{{ icon('play', 12) }}</span>
         </a>
         {% endfor %}
       </div>

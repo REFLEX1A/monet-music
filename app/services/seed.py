@@ -8,12 +8,17 @@ from datetime import datetime, timedelta
 from ..core import config, database
 from . import analytics, demo_assets, library, palette
 
-# 各曲目在随机播放中的权重（与 demo_assets.TRACKS 顺序一致）
-WEIGHTS = [3.5, 5.0, 2.0, 3.0, 1.5, 1.0]
+# 多首演示曲目时的随机播放权重（与 demo_assets.TRACKS 顺序对齐；单曲时不起作用）
+WEIGHTS = [1.0] * len(demo_assets.TRACKS)
 
 
 def build_palettes() -> dict[str, dict]:
-    return {t["slug"]: palette.build_palette(config.COVER_DIR / f"{t['slug']}.png") for t in demo_assets.TRACKS}
+    palettes: dict[str, dict] = {}
+    for t in demo_assets.TRACKS:
+        cover = config.ROOT / t["cover"].lstrip("/")
+        if cover.exists():
+            palettes[t["slug"]] = palette.build_palette(cover)
+    return palettes
 
 
 def write_palette_assets(palettes: dict[str, dict]) -> None:
@@ -27,6 +32,7 @@ def write_palette_assets(palettes: dict[str, dict]) -> None:
 
 
 def _add_day_events(conn, day, target_min: int, rng: random.Random) -> None:
+    """在一天里按目标时长补播放事件（单曲时反复记同一首；多曲时按权重随机）。"""
     tracks = demo_assets.TRACKS
     acc, k = 0, 0
     slot = datetime(day.year, day.month, day.day, 9, 0)
@@ -39,7 +45,7 @@ def _add_day_events(conn, day, target_min: int, rng: random.Random) -> None:
 
 
 def seed(force: bool = True) -> None:
-    """清空并重建演示数据。force=True 时重绘封面与音频。"""
+    """清空并重建演示数据。`force` 仅为兼容旧调用保留（素材已改为随仓库提供）。"""
     database.init_db()
     demo_assets.ensure_assets(force=force)
     write_palette_assets(build_palettes())
@@ -54,21 +60,22 @@ def seed(force: bool = True) -> None:
                 """INSERT INTO tracks(id, slug, title, artist, album, genre, bpm, duration_sec, audio, cover, moods)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (i, t["slug"], t["title"], t["artist"], t["album"], t["genre"], t["bpm"], t["duration_sec"],
-                 f"/static/audio/{t['slug']}.wav", f"/static/covers/{t['slug']}.png", ",".join(t["moods"])),
+                 t["audio"], t["cover"], ",".join(t["moods"])),
             )
         # 上一完整周：每天目标分钟数（周一 → 周日）
         for offset, minutes in enumerate([28, 41, 22, 63, 35, 52, 31]):
             _add_day_events(conn, start + timedelta(days=offset), minutes, rng)
-        # 让「最近播放」恰为：青黛夜航 → 雾海清晨 → 琥珀黄昏
+        # 让「最近播放」以最后一首演示曲收尾（多曲时依次为第 1、4、2 首）
         tail = datetime(end.year, end.month, end.day, 22, 30)
-        for step, tid in enumerate((1, 4, 2)):
+        tail_ids = [1, 4, 2] if len(demo_assets.TRACKS) >= 4 else [1]
+        for step, tid in enumerate(tail_ids):
             conn.execute("INSERT INTO play_events(track_id, played_at) VALUES (?, ?)",
-                         (tid, (tail + timedelta(minutes=15 * step)).strftime("%Y-%m-%d %H:%M:%S")))
+                         (tid, (tail + timedelta(minutes=30 * step)).strftime("%Y-%m-%d %H:%M:%S")))
         # 前一周（用于环比）：合计约 230 分钟
         prev_start = start - timedelta(days=7)
         for offset, minutes in enumerate([30, 32, 35, 28, 36, 34, 35]):
             _add_day_events(conn, prev_start + timedelta(days=offset), minutes, rng)
-        conn.execute("INSERT INTO favorites(track_id) VALUES (2), (4)")
+        conn.execute("INSERT INTO favorites(track_id) VALUES (1)")
 
 
 def ensure_seeded() -> None:

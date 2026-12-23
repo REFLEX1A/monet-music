@@ -82,7 +82,7 @@ def weekly_report(today: date | None = None) -> dict:
     # 规则化 AI 小结（离线可用；接入大模型后可替换为生成式文案）
     if events and peak_idx >= 0:
         ai_summary = (
-            f"这周你一共听了 {total_text}，{WEEKDAY_LABELS[peak_idx]}是高峰（{daily_min[peak_idx]} 分钟）。"
+            f"这周你一共听了 {total_text}，周{WEEKDAY_LABELS[peak_idx]}是高峰（{daily_min[peak_idx]} 分钟）。"
             f"{top_artist} 陪你最久，平均节奏约 {avg_bpm} BPM，整体偏爱「{' · '.join(keywords[:3])}」的气质。"
         )
         peak = {"label": "周" + WEEKDAY_LABELS[peak_idx], "minutes": daily_min[peak_idx]}

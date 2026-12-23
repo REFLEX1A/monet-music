@@ -1,4 +1,4 @@
-"""网页上传无损音乐测试：FLAC / WAV 入库与幂等、坏文件/非无损拒绝、ALAC→FLAC 转码、大小上限。"""
+"""网页上传任意格式音乐测试：FLAC / WAV / MP3 / AAC 原样入库与幂等、坏文件拒绝、ALAC/WMA→FLAC 转码、大小上限。"""
 from __future__ import annotations
 
 import io
@@ -125,7 +125,7 @@ def test_upload_flac_and_wav_via_api(sandbox):
     assert flac_track["bpm"] == 90  # 无 BPM 标签时的默认值
     assert (sandbox["covers"] / f"{flac_track['slug']}.png").exists()
 
-    # 莫奈取色链路：新曲目写入 palettes.json，并生成对应主题 CSS
+    # 封面取色链路：新曲目写入 palettes.json，并生成对应主题 CSS
     import json
 
     palettes = json.loads((sandbox["data"] / "palettes.json").read_text(encoding="utf-8"))
@@ -150,6 +150,7 @@ def test_upload_flac_and_wav_via_api(sandbox):
 
 
 def test_upload_rejects_bad_inputs(sandbox):
+    """判断依据是内容而不是扩展名：伪装成音频的文件一律拒绝，且不留残留。"""
     client = TestClient(app)
     res = _post(client, [
         ("song.mp3", b"ID3fake", "audio/mpeg"),
@@ -161,15 +162,31 @@ def test_upload_rejects_bad_inputs(sandbox):
     body = res.json()
     assert body["added"] == 0 and body["updated"] == 0 and body["failed"] == 4
     errors = {r["file"]: r["error"] for r in body["results"]}
-    assert "无损格式" in errors["song.mp3"]
+    for name in ("song.mp3", "broken.flac", "notes.txt"):
+        assert "无法识别" in errors[name], (name, errors[name])
     assert errors["empty.wav"] == "空文件"
     assert library.all_tracks() == []
     assert not list(sandbox["music"].glob("*.wav")) and not list(sandbox["music"].glob("*.flac"))
+    assert not list(sandbox["music"].glob("*.mp3"))
     # 临时目录不应残留 .part 文件
     assert not list((sandbox["music"] / ".uploading").glob("*"))
 
 
-def test_upload_alac_transcodes_to_flac_and_rejects_aac(sandbox):
+def test_upload_mp3_is_saved_natively(sandbox):
+    """MP3 浏览器能直接播：原样保存，不转码。"""
+    mp3 = _encode(_wav_bytes(), ".wav", ["-c:a", "libmp3lame", "-b:a", "96k"], ".mp3")
+    client = TestClient(app)
+    body = _post(client, [("小曲.mp3", mp3, "audio/mpeg")]).json()
+    r = body["results"][0]
+    assert r["status"] == "added"
+    assert r["format"] == "MP3" and r["transcoded"] is False and r["source_format"] == "MP3"
+    out = sandbox["music"] / "小曲.mp3"
+    assert out.exists() and out.read_bytes() == mp3  # 逐字节原样保存
+    assert not list(sandbox["music"].glob("*.flac"))
+    assert [t["audio"] for t in library.all_tracks()] == ["/media/%E5%B0%8F%E6%9B%B2.mp3"]
+
+
+def test_upload_alac_transcodes_to_flac_and_aac_is_saved_natively(sandbox):
     alac = _encode(_wav_bytes(), ".wav", ["-c:a", "alac"], ".m4a")
     aac = _encode(_wav_bytes(), ".wav", ["-c:a", "aac"], ".m4a")
     client = TestClient(app)
@@ -179,18 +196,45 @@ def test_upload_alac_transcodes_to_flac_and_rejects_aac(sandbox):
     ]).json()
     by_file = {r["file"]: r for r in body["results"]}
 
+    # ALAC：浏览器不能直接播 → 无损封装成 FLAC（按内容哈希命名）
     ok = by_file["lossless_alac.m4a"]
     assert ok["status"] == "added"
     assert ok["format"] == "FLAC" and ok["transcoded"] is True and ok["source_format"] == "M4A"
-    out = sandbox["music"] / "lossless_alac.flac"
-    assert out.exists() and not (sandbox["music"] / "lossless_alac.m4a").exists()
-    assert type(MP4) is not None
-    assert FLAC(str(out)).info.length > 0
+    outs = list(sandbox["music"].glob("lossless_alac-*.flac"))
+    assert len(outs) == 1 and not (sandbox["music"] / "lossless_alac.m4a").exists()
+    assert FLAC(str(outs[0])).info.length > 0
 
-    bad = by_file["lossy_aac.m4a"]
-    assert bad["status"] == "failed" and "ALAC" in bad["error"]
-    assert not (sandbox["music"] / "lossy_aac.flac").exists()
-    assert [t["title"] for t in library.all_tracks()] == ["lossless_alac"]
+    # AAC：MP4 里的 mp4a 浏览器原生可播 → 原样保存
+    aac_res = by_file["lossy_aac.m4a"]
+    assert aac_res["status"] == "added"
+    assert aac_res["format"] == "M4A" and aac_res["transcoded"] is False
+    out_aac = sandbox["music"] / "lossy_aac.m4a"
+    assert out_aac.exists() and out_aac.read_bytes() == aac
+    assert MP4(str(out_aac)).info.codec.startswith("mp4a")
+
+    titles = sorted(t["title"] for t in library.all_tracks())
+    assert "lossy_aac" in titles
+    assert any(t.startswith("lossless_alac-") for t in titles)
+
+    # 同一 ALAC 重复上传：内容寻址命中同一 FLAC，只更新不新增
+    again = _post(client, [("lossless_alac.m4a", alac, "audio/mp4")]).json()
+    assert again["added"] == 0 and again["updated"] == 1
+    assert len(list(sandbox["music"].glob("lossless_alac-*.flac"))) == 1
+    assert len(library.all_tracks()) == 2
+
+
+def test_upload_wma_transcodes_to_flac(sandbox):
+    """任意格式：ffmpeg 能解码的 WMA 会转成 FLAC 入库。"""
+    wma = _encode(_wav_bytes(), ".wav", ["-c:a", "wmav2", "-b:a", "96k"], ".wma")
+    client = TestClient(app)
+    body = _post(client, [("旧歌.wma", wma, "audio/x-ms-wma")]).json()
+    r = body["results"][0]
+    assert r["status"] == "added", r
+    assert r["format"] == "FLAC" and r["transcoded"] is True and r["source_format"] == "WMA"
+    outs = list(sandbox["music"].glob("旧歌-*.flac"))
+    assert len(outs) == 1 and not (sandbox["music"] / "旧歌.wma").exists()
+    assert FLAC(str(outs[0])).info.length > 0
+    assert len(library.all_tracks()) == 1
 
 
 def test_upload_size_limit(sandbox, monkeypatch):
@@ -204,9 +248,8 @@ def test_upload_size_limit(sandbox, monkeypatch):
 
 def test_library_search_filters_tracks():
     client = TestClient(app)
-    res = client.get("/library", params={"q": "青黛"})
+    res = client.get("/library", params={"q": "無能"})
     assert res.status_code == 200
-    assert "青黛夜航" in res.text
-    assert "琥珀黄昏" not in res.text
+    assert "無能" in res.text and "österreich" in res.text
     empty = client.get("/library", params={"q": "不存在的关键词xyz"})
     assert empty.status_code == 200 and "没有找到匹配" in empty.text

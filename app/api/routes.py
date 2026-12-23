@@ -34,8 +34,9 @@ def list_tracks() -> list[dict]:
 
 @router.post("/tracks/upload")
 def upload_tracks(files: list[UploadFile] = File(...)) -> dict:
-    """上传无损音乐（可一次多个文件）：FLAC / WAV / AIFF / ALAC(M4A) / APE / WavPack。
+    """上传任意格式音乐（可一次多个文件，单文件 ≤ 300 MB）。
 
+    浏览器能直接播的原样保存；其余由 ffmpeg 解码后无损转成 FLAC。
     逐文件处理、单个失败不影响其他文件；返回每个文件的结果与汇总计数。
     """
     results = []

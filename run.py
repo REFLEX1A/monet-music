@@ -1,7 +1,7 @@
 """一键启动入口：python run.py [--port 8000] [--no-browser]
 
 - 端口空闲：启动 uvicorn，并在服务真正就绪后自动打开浏览器（不依赖批处理/PowerShell 编码）。
-- 端口已被 Monet Music 占用：直接打开浏览器并提示“已在运行”。
+- 端口已被「一」占用：直接打开浏览器并提示“已在运行”。
 - 端口被其他程序占用：给出清晰提示并退出，方便换端口。
 
 环境变量：PORT（默认 8000）、MONET_NO_BROWSER=1（不自动开浏览器）。
@@ -69,7 +69,7 @@ def _open_browser_when_ready(url: str, host: str, port: int, timeout: float = 30
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="启动 Monet Music 本地服务")
+    parser = argparse.ArgumentParser(description="启动「一 · 本地音乐播放器」本地服务")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1，仅本机）")
     parser.add_argument("--lan", action="store_true", help="允许同一 Wi-Fi 下的手机/平板访问（绑定 0.0.0.0）")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")), help="端口（默认 8000）")
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if _port_open(probe_host, args.port):
         if _is_monet(probe_host, args.port):
-            print(f"Monet Music 已经在运行：{url}")
+            print(f"「一」已经在运行：{url}")
             if args.lan:
                 ip = _lan_ip()
                 if ip:
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"       请换个端口，例如：set PORT=8010 && run.bat")
         return 1
 
-    print("正在启动 Monet Music ...")
+    print("正在启动「一」...")
     print(f"启动完成后会自动打开 {url}")
     if host == "0.0.0.0":
         ip = _lan_ip()

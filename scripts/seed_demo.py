@@ -13,8 +13,8 @@ from app.services import analytics, seed as seed_service  # noqa: E402
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Seed Monet Music demo data")
-    parser.add_argument("--force", action="store_true", help="重绘封面与示例音频")
+    parser = argparse.ArgumentParser(description="重建「一」的演示曲库、播放记录与封面取色")
+    parser.add_argument("--force", action="store_true", help="重新导入演示曲并重算取色")
     args = parser.parse_args()
     seed_service.seed(force=args.force)
     report = analytics.weekly_report()
