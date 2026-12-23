@@ -170,6 +170,78 @@ def test_llm_song_analysis_parses_and_falls_back(monkeypatch):
     assert "無能" in bad["summary"]
 
 
+def test_deepseek_preset_config_and_payload(monkeypatch, tmp_path):
+    """DeepSeek 接入：预设保存自动补 deepseek-flash、规整 /v1、转发关闭思考 + JSON 输出。"""
+    import json
+
+    import httpx
+
+    from app.services import library
+
+    # 1) 只填地址 + Key（模型留空）：自动补 deepseek-flash，并把 /v1/ 规整成官方 base_url
+    with TestClient(app) as client:
+        res = client.post("/api/ai/config", json={
+            "base_url": "https://api.deepseek.com/v1/", "api_key": "sk-ds-secret", "model": "",
+        })
+        body = res.json()
+        assert res.status_code == 200
+        assert body["enabled"] is True and body["provider"] == "deepseek"
+        assert body["base_url"] == "https://api.deepseek.com" and body["model"] == "deepseek-flash"
+        assert "sk-ds-secret" not in res.text
+        assert config.is_deepseek("https://api.deepseek.com") and not config.is_deepseek("https://example.test/v1")
+        # 歌词页与歌曲分析页都带 DeepSeek 预设按钮
+        lyr = client.get("/lyrics/1").text
+        assert 'data-ly-preset' in lyr and 'data-base="https://api.deepseek.com"' in lyr
+        assert "data-model=\"deepseek-flash\"" in lyr and "data-model=\"deepseek-v4-pro\"" in lyr
+        ai_page = client.get("/ai").text
+        assert 'data-ai-preset="deepseek"' in ai_page and "deepseek-flash" in ai_page
+        client.post("/api/ai/config", json={"clear": True})
+
+    # 2) 没写配置文件、只在环境里放了 DEEPSEEK_API_KEY：按 DeepSeek 默认配置生效
+    monkeypatch.setattr(config, "AI_CONFIG_PATH", tmp_path / "missing.json")
+    monkeypatch.setattr(config, "AI_BASE_URL", config.DEEPSEEK_BASE_URL)
+    monkeypatch.setattr(config, "AI_MODEL", config.DEEPSEEK_MODEL)
+    monkeypatch.setattr(config, "AI_API_KEY", "sk-env")
+    env = config.get_ai_settings()
+    assert env["enabled"] is True and env["source"] == "env"
+    assert env["base_url"] == "https://api.deepseek.com" and env["model"] == "deepseek-flash"
+
+    # 3) 翻译请求：DeepSeek 域名带上 thinking=disabled 与 response_format=json_object；其它域名不带
+    track = library.get_track(1)
+    seen = []
+
+    class FakeResp:
+        def __init__(self, content):
+            self.content = content
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": self.content}}]}
+
+    def fake_post(url, **kwargs):
+        seen.append((url, kwargs["json"]))
+        lines = json.loads(kwargs["json"]["messages"][1]["content"])["lines"]
+        return FakeResp(json.dumps({"translations": [f"译<{i}>" for i in range(len(lines))]}, ensure_ascii=False))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    ds = {"base_url": "https://api.deepseek.com", "api_key": "sk-test", "model": "deepseek-flash", "enabled": True}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: ds)
+    translation.translate(track, lang="zh", save=False)
+    assert seen[-1][0] == "https://api.deepseek.com/chat/completions"
+    assert seen[-1][1]["model"] == "deepseek-flash"
+    assert seen[-1][1]["thinking"] == {"type": "disabled"}
+    assert seen[-1][1]["response_format"] == {"type": "json_object"}
+
+    seen.clear()
+    other = {"base_url": "https://example.test/v1", "api_key": "sk-test", "model": "demo-llm", "enabled": True}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: other)
+    translation.translate(track, lang="zh", save=False)
+    assert seen[-1][0] == "https://example.test/v1/chat/completions"
+    assert "thinking" not in seen[-1][1] and "response_format" not in seen[-1][1]
+
+
 def test_ai_config_endpoint_saves_and_masks_key():
     """页面「API 设置」保存到本机文件，接口不回显 API Key；清除后回退 .env。"""
     with TestClient(app) as client:

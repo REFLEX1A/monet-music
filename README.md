@@ -1,7 +1,7 @@
 # 一 · 本地音乐播放器
 
 > 《数据科学与人工智能》结课作品 · 单人项目
-> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带**点歌即入的全屏动态歌词动画**（按 LRC 时间戳把每句歌词切成大字，粉笔质感逐行入场、镜头缓推，无设置面板；歌词与歌曲严格同步，前奏阶段只提示“歌词将在 0:10 出现”、不提前出字；单击底部播放栏里的歌曲同样进歌词）、**歌词页内的 AI 翻译字幕**（中文 / English / 日本語 / 한국어，与歌曲分析共用 API 配置，逐句对齐并缓存）、**站内 SPA 导航（切页不断播）**、**可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
+> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带**点歌即入的全屏动态歌词动画**（按 LRC 时间戳把每句歌词切成大字，粉笔质感逐行入场、镜头缓推，无设置面板；歌词与歌曲严格同步，前奏阶段只提示“歌词将在 0:10 出现”、不提前出字；单击底部播放栏里的歌曲同样进歌词）、**歌词页内的 AI 翻译字幕**（中文 / English / 日本語 / 한국어，默认预设 DeepSeek `deepseek-flash`，与歌曲分析共用 API 配置，逐句对齐并缓存）、**站内 SPA 导航（切页不断播）**、**可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
 
 ![预览](preview/board.png)
 
@@ -29,7 +29,7 @@ run.bat
 也可直接用 uvicorn：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，再打开 <http://127.0.0.1:8000>。
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
-运行测试：`python -m pytest -q`（共 33 项）。`run.bat` 会按「`.venv` → PATH 里的 `python` → `py -3` → WorkBuddy 自带 Python → 常见安装目录」逐个探测，**优先选用依赖齐全的解释器**；一个都缺依赖时会对第一个可用的 Python 自动执行 `pip install -r requirements.txt` 再启动（避免选中没装 uvicorn 的系统 `py -3` 而报 `ModuleNotFoundError`）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
+运行测试：`python -m pytest -q`（共 34 项）。`run.bat` 会按「`.venv` → PATH 里的 `python` → `py -3` → WorkBuddy 自带 Python → 常见安装目录」逐个探测，**优先选用依赖齐全的解释器**；一个都缺依赖时会对第一个可用的 Python 自动执行 `pip install -r requirements.txt` 再启动（避免选中没装 uvicorn 的系统 `py -3` 而报 `ModuleNotFoundError`）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
 
 ## 演示曲
 
@@ -164,17 +164,19 @@ monet-music/
 
 **接入 API（两种方式，任选其一）**：
 
-1. **页面里配置（推荐）**：打开 `/ai` → 右上角「API 设置」→ 填 Base URL、模型、API Key → 保存。配置写入本机 `data/ai_config.json`（已加入 `.gitignore` 不会进仓库）；API Key 不回显，留空保存表示保持原 Key；「清除配置」会删除该文件并回退 `.env`。支持任意 OpenAI 兼容的 `/chat/completions` 接口，例如：
+1. **页面里配置（推荐，默认 DeepSeek）**：打开 `/ai` 右上角「API 设置」，或歌词页右上「AI 翻译」弹出的面板 → 点一下 **DeepSeek** 预设（自动填好 `https://api.deepseek.com` 与 `deepseek-flash`，另有 `DeepSeek Pro` = `deepseek-v4-pro`）→ 粘贴 API Key → 保存。配置写入本机 `data/ai_config.json`（已加入 `.gitignore` 不会进仓库）；API Key 不回显，留空保存表示保持原 Key；「清除配置」会删除该文件并回退环境变量。地址会自动规整（`/v1` 结尾的 DeepSeek 地址归一为 `https://api.deepseek.com`，模型留空自动补 `deepseek-flash`）。也支持任意 OpenAI 兼容的 `/chat/completions` 接口：
 
    | 平台 | Base URL | 模型示例 |
    |---|---|---|
-   | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+   | **DeepSeek（默认预设）** | `https://api.deepseek.com` | `deepseek-flash`（另有 `deepseek-v4-pro`） |
    | 通义千问（DashScope 兼容模式） | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
    | 智谱开放平台 | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
    | 月之暗面 Kimi | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
    | 本地 Ollama | `http://127.0.0.1:11434/v1` | `qwen2.5:7b`（Key 随便填一个非空值即可） |
 
-2. **`.env` / 环境变量**：在项目根目录 `.env` 写入 `MONET_AI_BASE_URL`、`MONET_AI_API_KEY`、`MONET_AI_MODEL`（进程环境变量优先加载，`.env` 不覆盖已有环境变量）；页面保存的配置优先于 `.env`。
+   **DeepSeek 专有适配**（只对 `*.deepseek.com` 生效，其他域名不加这两个字段以保持最大兼容）：请求体带 `thinking: {"type": "disabled"}` 关闭思考模式（关闭后 `temperature` 才生效，翻译与结构化输出更快更省），并带 `response_format: {"type": "json_object"}` 约束返回合法 JSON。
+
+2. **`.env` / 环境变量**：在项目根目录 `.env` 写入 `MONET_AI_BASE_URL`、`MONET_AI_API_KEY`、`MONET_AI_MODEL`（进程环境变量优先加载，`.env` 不覆盖已有环境变量）；只设置 `DEEPSEEK_API_KEY` 时自动使用 DeepSeek 默认地址与 `deepseek-flash`。页面保存的配置优先于 `.env`。
 
 **两级策略**：
 
@@ -187,7 +189,7 @@ monet-music/
 - 页面首屏：有缓存显示缓存，没有缓存就即时算一份本地规则预览（不落库、不调用 API，不产生费用）；点击「用 API 分析 / 重新分析」才真正请求接口。已缓存 LLM 结果时，未配置 API 也会直接读缓存；
 - 发给模型的只有**文本特征**（元数据 + 内嵌歌词），**不发送音频文件**；API Key 只存在本机，`GET /api/ai/config` 只返回 `has_api_key` 布尔值。
 
-**选型理由**：取色、BPM、时长、播放次数等「算数」交给规则与公式；歌词意象、风格情绪这类非结构化理解交给 LLM，并校验结构、记录 `engine/model/fallback_reason`，让“这次是不是 AI”写得明明白白。
+**选型理由**：取色、BPM、时长、播放次数等「算数」交给规则与公式；歌词意象、风格情绪这类非结构化理解交给 LLM，并校验结构、记录 `engine/model/fallback_reason`，让“这次是不是 AI”写得明明白白。大模型接口默认预设 DeepSeek（`https://api.deepseek.com` · `deepseek-flash`）：OpenAI 兼容、国内可直连，关闭思考模式后翻译与结构化输出稳定且省 token；同时保留任意兼容接口的切换入口。
 
 ### 5) 动态歌词（`app/services/lyrics.py` + 歌词页）
 
@@ -207,7 +209,7 @@ monet-music/
 
 - **入口与交互**：右上 `.ly-ai` 胶囊 = 语言下拉（中文 / English / 日本語 / 한국어；日文等歌词默认译入中文，中文歌词默认译入 English）+「AI 翻译」开关。第一次点按请求 `POST /api/lyrics/translate`；拿到译文后按钮变「隐藏译文」，再点可随时关 / 开字幕；切换语种若该语种未缓存会自动请求；上次选的语种记在 `localStorage`（`monet-lyrics-lang`）。译文作为字幕胶囊（`.ly-sub`：语种标签 + 译文）贴在当前句下方、控制条上方，随句子一起入场 / 退场；开关、换语种、翻译返回时由 `refreshTrans()` 立即补到当前句上。
 - **接口复用**：与「歌曲分析」共用同一套 OpenAI 兼容配置（页面「API 设置」或 `.env`）。没配置时点翻译不会报错退出，而是在歌词页内弹出 `.ly-ai-panel` 填 Base URL / 模型 / API Key（保存到本机 `data/ai_config.json`，Key 不回显），保存后自动开始翻译；Esc 先关面板、再按才退出歌词。
-- **翻译流程**：读取整首歌词 → `detect_language()` 判断语种 → **重复句（副歌 / 多时间戳展开的行）先去重**只送一次模型，每批最多 40 句 → 提示词要求只输出 `{"translations": [...]}`（`temperature 0.2`、超时 60s）→ `_parse_translations()` 去掉代码块后解析并**严格校验译文条数 = 输入句数**（不符或空行先重试一次，仍不符就报错）→ 按原文映射回每一句，相同原文译文一致。
+- **翻译流程**：读取整首歌词 → `detect_language()` 判断语种 → **重复句（副歌 / 多时间戳展开的行）先去重**只送一次模型，每批最多 40 句 → 提示词要求只输出 `{"translations": [...]}`（`temperature 0.2`、超时 90s；DeepSeek 地址自动关闭思考模式并启用 JSON 输出）→ `_parse_translations()` 去掉代码块后解析并**严格校验译文条数 = 输入句数**（不符或空行先重试一次，仍不符就报错）→ 按原文映射回每一句，相同原文译文一致。
 - **不编造**：与歌曲分析不同，翻译没有本地规则可降级——未配置接口返回 400 `not_configured`（前端弹配置面板），调用失败 / 行数不符返回 502 并显示错误提示，绝不凑一份假译文。
 - **缓存**：成功结果写入 SQLite `lyrics_translations(track_id, lang, engine, model, signature, result, created_at)`，主键 `(track_id, lang)`；`signature` 是去重后歌词文本的 SHA-1 指纹，歌词变化后旧译文自动失效；页面渲染时把该曲所有语种的有效缓存写进 `#monet-data` 的 `translations`，刷新后直接显示、不重复请求；演示曲不预置译文，需配置接口后点翻译生成。
 

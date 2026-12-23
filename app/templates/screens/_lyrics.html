@@ -145,15 +145,20 @@
       </div>
 
       {% if lyrics.lines %}
-      <!-- AI 翻译接口配置：与「歌曲分析」共用 data/ai_config.json，未配置时在歌词页内直接填写 -->
+      <!-- AI 翻译接口配置：推荐 DeepSeek，与「歌曲分析」共用 data/ai_config.json，未配置时在歌词页内直接填写 -->
       <div class="ly-ai-panel" data-ly-ai-panel hidden>
         <form class="ly-ai-form" data-ly-ai-form novalidate>
-          <p class="ly-ai-title">先连接一个 AI 接口</p>
-          <p class="ly-ai-desc">AI 翻译与「歌曲分析」共用同一套 OpenAI 兼容接口，配置只保存在本机，API Key 不会回显。</p>
+          <p class="ly-ai-title">连接 DeepSeek 翻译</p>
+          <p class="ly-ai-desc">默认用 DeepSeek 官方接口（deepseek-flash）逐句翻译歌词；地址与模型已填好，只需粘贴你的 API Key。配置只保存在本机，Key 不会回显。</p>
+          <div class="ly-ai-presets" role="group" aria-label="翻译服务预设">
+            {% for p in ai_presets %}
+            <button class="ly-ai-preset" type="button" data-ly-preset data-base="{{ p.base_url }}" data-model="{{ p.model }}">{{ p.label }}<span>{{ p.model }}</span></button>
+            {% endfor %}
+          </div>
           <label class="ly-ai-field"><span>Base URL</span>
-            <input type="url" data-ly-ai-base placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></label>
+            <input type="url" data-ly-ai-base placeholder="https://api.deepseek.com" value="{{ ai_base_url }}" autocomplete="off" spellcheck="false"></label>
           <label class="ly-ai-field"><span>模型</span>
-            <input type="text" data-ly-ai-model placeholder="gpt-4o-mini" autocomplete="off" spellcheck="false"></label>
+            <input type="text" data-ly-ai-model placeholder="deepseek-flash" value="{{ ai_model }}" autocomplete="off" spellcheck="false"></label>
           <label class="ly-ai-field"><span>API Key</span>
             <input type="password" data-ly-ai-key placeholder="sk-..." autocomplete="off" spellcheck="false"></label>
           <p class="ly-ai-msg" data-ly-ai-msg role="status"></p>

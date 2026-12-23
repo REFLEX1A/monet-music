@@ -20,13 +20,19 @@
           <h3>接入大模型 API</h3>
           <span class="pill-tag" id="ai-config-source">{{ '已保存到本机' if ai_source == 'file' else ('来自 .env' if ai_source == 'env' else '未配置') }}</span>
         </div>
-        <p class="config-tip">支持任意 OpenAI 兼容的 <b>/chat/completions</b> 接口（如 DeepSeek、通义千问、智谱、Kimi、OpenAI 或本地 Ollama）。配置只保存在本机 <b>data/ai_config.json</b>，不会上传到别处；保存后分析按钮会优先调用 API。</p>
+        <p class="config-tip">默认接入 <b>DeepSeek</b>（<code>https://api.deepseek.com</code> · <code>deepseek-flash</code>）：点一下下面的预设按钮，再粘贴自己的 API Key 即可；也支持任意 OpenAI 兼容的 <b>/chat/completions</b> 接口（通义千问、智谱、Kimi、OpenAI 或本地 Ollama）。配置只保存在本机 <b>data/ai_config.json</b>，不会上传到别处；保存后分析与歌词翻译都会调用该接口。</p>
+        <div class="preset-row" role="group" aria-label="快捷预设">
+          <span class="preset-label">快捷预设</span>
+          {% for p in ai_presets %}
+          <button class="preset-chip" type="button" data-ai-preset="{{ p.id }}" data-base="{{ p.base_url }}" data-model="{{ p.model }}">{{ p.label }}<span>{{ p.model }}</span></button>
+          {% endfor %}
+        </div>
         <form class="config-form" id="ai-config-form" autocomplete="off">
           <label class="config-field" for="ai-base-url">Base URL
-            <input type="url" name="base_url" id="ai-base-url" placeholder="https://api.deepseek.com/v1" value="{{ ai_base_url }}" spellcheck="false">
+            <input type="url" name="base_url" id="ai-base-url" placeholder="https://api.deepseek.com" value="{{ ai_base_url }}" spellcheck="false">
           </label>
           <label class="config-field" for="ai-model">模型
-            <input type="text" name="model" id="ai-model" placeholder="deepseek-chat" value="{{ '' if ai_model == '—' else ai_model }}" spellcheck="false">
+            <input type="text" name="model" id="ai-model" placeholder="deepseek-flash" value="{{ '' if ai_model == '—' else ai_model }}" spellcheck="false">
           </label>
           <label class="config-field" for="ai-key">API Key
             <input type="password" name="api_key" id="ai-key" placeholder="{{ '已保存，留空则保持原 Key' if ai_enabled else 'sk-...' }}" autocomplete="new-password">

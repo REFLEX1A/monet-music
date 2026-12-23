@@ -392,20 +392,25 @@ def _call_llm(features: dict, settings: dict) -> dict:
     """调用 OpenAI 兼容的 /chat/completions 接口，返回解析出的 JSON 对象。"""
     import httpx
 
+    payload: dict = {
+        "model": settings["model"],
+        "temperature": 0.4,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": _user_prompt(features)},
+        ],
+    }
+    if config.is_deepseek(settings.get("base_url")):
+        # DeepSeek 官方接口：关闭思考模式（更快更省）、开启 JSON 输出模式
+        payload["thinking"] = {"type": "disabled"}
+        payload["response_format"] = {"type": "json_object"}
     resp = httpx.post(
         f"{settings['base_url']}/chat/completions",
         headers={
             "Authorization": f"Bearer {settings['api_key']}",
             "Content-Type": "application/json",
         },
-        json={
-            "model": settings["model"],
-            "temperature": 0.4,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": _user_prompt(features)},
-            ],
-        },
+        json=payload,
         timeout=40,
     )
     resp.raise_for_status()

@@ -174,6 +174,7 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         "ai_base_url": settings["base_url"],
         "ai_model": settings["model"],
         "ai_has_key": bool(settings["api_key"]),
+        "ai_presets": config.AI_PRESETS,
     }
 
 
@@ -230,6 +231,7 @@ def ai_context(track_id: int | None = None) -> dict:
         "ai_model": settings["model"] or "—",
         "ai_base_url": settings["base_url"],
         "ai_source": settings["source"],
+        "ai_presets": config.AI_PRESETS,
         "now_playing": now or selected,
         "theme_slug": _theme_slug(selected["slug"] if selected else None),
         "next_url": _next_url(now),
@@ -245,7 +247,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.9.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.10.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

@@ -132,30 +132,45 @@ def _parse_translations(content: str, expected: int) -> list[str]:
 
 
 def _call_llm(batch: list[str], target: str, settings: dict) -> list[str]:
-    """调用 OpenAI 兼容的 /chat/completions，返回与 batch 等长的译文列表。"""
+    """调用 OpenAI 兼容的 /chat/completions，返回与 batch 等长的译文列表。
+
+    DeepSeek 官方接口（默认接入方）额外带两个参数：
+    - `thinking: {"type": "disabled"}`：关闭思考模式，字幕翻译更快、更省 token（思考模式下 temperature 不生效）；
+    - `response_format: {"type": "json_object"}`：JSON 输出模式，配合提示词里的 JSON 字样保证返回可解析。
+    其它 OpenAI 兼容服务不加这两个字段，保持最大兼容。
+    """
     import httpx
 
+    payload: dict = {
+        "model": settings["model"],
+        "temperature": 0.2,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": json.dumps({"target_language": target, "lines": batch}, ensure_ascii=False),
+            },
+        ],
+    }
+    if config.is_deepseek(settings.get("base_url")):
+        payload["thinking"] = {"type": "disabled"}
+        payload["response_format"] = {"type": "json_object"}
     resp = httpx.post(
         f"{settings['base_url']}/chat/completions",
         headers={
             "Authorization": f"Bearer {settings['api_key']}",
             "Content-Type": "application/json",
         },
-        json={
-            "model": settings["model"],
-            "temperature": 0.2,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": json.dumps({"target_language": target, "lines": batch}, ensure_ascii=False),
-                },
-            ],
-        },
-        timeout=60,
+        json=payload,
+        timeout=90,
     )
     resp.raise_for_status()
-    content = resp.json()["choices"][0]["message"]["content"]
+    try:
+        content = resp.json()["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ValueError("大模型返回格式不完整") from exc
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("大模型没有返回译文内容")
     return _parse_translations(content, len(batch))
 
 

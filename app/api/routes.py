@@ -41,6 +41,7 @@ def _ai_config_public() -> dict:
         "model": s["model"],
         "has_api_key": bool(s["api_key"]),
         "source": s["source"],
+        "provider": "deepseek" if config.is_deepseek(s["base_url"]) else "",
     }
 
 

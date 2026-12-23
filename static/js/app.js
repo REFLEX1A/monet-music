@@ -13,6 +13,25 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
 
+  // ── DeepSeek 等接口预设：点一下快捷预设就填好 Base URL 与模型，只需粘贴 API Key ──
+  const AI_DEFAULT = { base_url: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  function bindPresetButtons(scope, sig) {
+    const btns = $$('[data-ai-preset], [data-ly-preset]', scope);
+    const baseEl = $('#ai-base-url', scope) || $('[data-ly-ai-base]', scope);
+    const modelEl = $('#ai-model', scope) || $('[data-ly-ai-model]', scope);
+    const keyEl = $('#ai-key', scope) || $('[data-ly-ai-key]', scope);
+    btns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (baseEl && btn.dataset.base) baseEl.value = btn.dataset.base;
+        if (modelEl && btn.dataset.model) modelEl.value = btn.dataset.model;
+        btns.forEach((b) => b.classList.toggle('is-active', b === btn));
+        const msg = $('[data-ly-ai-msg]', scope) || $('#ai-config-msg', scope);
+        if (msg) msg.textContent = '';
+        if (keyEl) keyEl.focus();
+      }, { signal: sig });
+    });
+  }
+
   // ── 跨页面常驻状态（切页只换 .app 里的内容，<audio> 不重建）──
   let cfg = {};              // 当前页面的数据块（<script type="application/json" id="monet-data">）
   let playingTrack = null;   // 音频元素里装着的曲目：新页面还是这首歌时不重新加载
@@ -401,6 +420,7 @@
 
     const cfgToggle = $('#ai-config-toggle');
     const cfgPanel = $('#ai-config-panel');
+    if (cfgPanel) bindPresetButtons(cfgPanel, sig);
     if (cfgToggle && cfgPanel) {
       cfgToggle.addEventListener('click', () => {
         const open = cfgPanel.hidden;
@@ -911,8 +931,13 @@
       const base = $('[data-ly-ai-base]', aiPanel);
       const model = $('[data-ly-ai-model]', aiPanel);
       const key = $('[data-ly-ai-key]', aiPanel);
-      if (base) base.value = cfg.aiBaseUrl || '';
-      if (model) model.value = cfg.aiModel || '';
+      if (base) base.value = cfg.aiBaseUrl || AI_DEFAULT.base_url;
+      if (model) model.value = cfg.aiModel || AI_DEFAULT.model;
+      // 已有配置时把对应预设按钮点亮，让用户知道当前用的是哪一家
+      $$('[data-ly-preset]', aiPanel).forEach((btn) => {
+        btn.classList.toggle('is-active', !!base && !!model
+          && base.value === (btn.dataset.base || '') && model.value === (btn.dataset.model || ''));
+      });
       if (key) {
         key.value = '';
         key.placeholder = cfg.aiHasKey ? '已保存，留空则保持原 Key' : 'sk-...';
@@ -1009,6 +1034,7 @@
     }
 
     if (aiForm && aiPanel) {
+      bindPresetButtons(aiPanel, sig);
       const aiMsg = $('[data-ly-ai-msg]', aiForm);
       const saveBtn = $('.ly-ai-save', aiForm);
       const cancelBtn = $('[data-ly-ai-cancel]', aiForm);
