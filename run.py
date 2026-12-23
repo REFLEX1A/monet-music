@@ -23,6 +23,33 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# 模块名 -> pip 包名（requirements.txt 全量列表）
+REQUIRED_MODULES = {
+    "uvicorn": "uvicorn",
+    "fastapi": "fastapi",
+    "jinja2": "jinja2",
+    "PIL": "pillow",
+    "mutagen": "mutagen",
+    "httpx": "httpx",
+    "pydantic": "pydantic",
+    "multipart": "python-multipart",
+    "imageio_ffmpeg": "imageio-ffmpeg",
+}
+
+
+def _missing_packages() -> list[str]:
+    """返回当前解释器缺失的 pip 包名（供缺依赖时给出可读提示）。"""
+    import importlib.util
+
+    missing: list[str] = []
+    for module, package in REQUIRED_MODULES.items():
+        try:
+            if importlib.util.find_spec(module) is None:
+                missing.append(package)
+        except (ImportError, ValueError):
+            missing.append(package)
+    return missing
+
 
 def _port_open(host: str, port: int) -> bool:
     try:
@@ -107,7 +134,16 @@ def main(argv: list[str] | None = None) -> int:
     print("保持本窗口打开；关闭窗口或按 Ctrl+C 即停止服务。")
     print()
 
-    import uvicorn  # 延迟导入：缺依赖时能看到完整报错
+    missing = _missing_packages()
+    if missing:
+        print(f"[错误] 当前 Python 缺少运行依赖：{', '.join(missing)}")
+        print(f"       解释器：{sys.executable}")
+        print("       请在本目录执行下面命令安装后重试：")
+        print(f'       "{sys.executable}" -m pip install -r requirements.txt')
+        print("       或直接双击 run.bat，它会自动选用依赖齐全的 Python / 自动安装。")
+        return 1
+
+    import uvicorn
 
     if not args.no_browser:
         threading.Thread(

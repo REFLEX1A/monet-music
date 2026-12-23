@@ -1,7 +1,7 @@
 # 一 · 本地音乐播放器
 
 > 《数据科学与人工智能》结课作品 · 单人项目
-> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带 **可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
+> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带 **LRC 逐行同步的歌词样式页（8 套样式 + 参数面板）**、**可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
 
 ![预览](preview/board.png)
 
@@ -9,9 +9,10 @@
 
 | 文件 | 说明 |
 |---|---|
-| `preview/board.png` / `board.html` | 视觉总览板（六张桌面端实机截图 + 《無能》封面取色的亮 / 暗两套强调色；HTML 图片已内联，可直接双击打开） |
-| `preview/home.png` | 首页 · 现在就听（亮色，封面取色） |
-| `preview/player.png` | 播放页 · 無能（亮色，封面取色主题） |
+| `preview/board.png` / `board.html` | 视觉总览板（七张桌面端实机截图 + 《無能》封面取色的亮 / 暗两套强调色；HTML 图片已内联，可直接双击打开） |
+| `preview/home.png` | 首页 · 现在就听（亮色，主题色随封面变化） |
+| `preview/player.png` | 播放页 · 無能（亮色，封面翻面卡 + 看歌词入口） |
+| `preview/lyrics.png` | 歌词样式页（左预览舞台 + 右参数面板 + 8 套样式） |
 | `preview/flip-front.png` / `flip-back.png` | 播放页封面翻面：正面封面 / 背面播放记录（“看不见的背面”） |
 | `preview/library.png` | 资料库 · 任意格式上传区与曲目表 |
 | `preview/report.png` | 听歌报告 · 本周回顾 |
@@ -28,7 +29,7 @@ run.bat
 也可直接用 uvicorn：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，再打开 <http://127.0.0.1:8000>。
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
-运行测试：`python -m pytest -q`（共 28 项）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
+运行测试：`python -m pytest -q`（共 29 项）。`run.bat` 会按「`.venv` → PATH 里的 `python` → `py -3` → WorkBuddy 自带 Python → 常见安装目录」逐个探测，**优先选用依赖齐全的解释器**；一个都缺依赖时会对第一个可用的 Python 自动执行 `pip install -r requirements.txt` 再启动（避免选中没装 uvicorn 的系统 `py -3` 而报 `ModuleNotFoundError`）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
 
 ## 演示曲
 
@@ -82,13 +83,14 @@ python scripts/import_music.py --dry-run                    :: 只预览，不�
 
 | 路由 | 页面 | 关键能力 |
 |---|---|---|
-| `/` | 首页 | 大标题、搜索框（跳到资料库筛选）、最近播放、为你推荐（曲库推荐）、封面取色色板卡、当前播放卡、上传音乐入口 |
-| `/player/{id}` | 播放页 | 大封面与**翻面卡**（播放次数 / 第一次听 / 最近一次 / 累计时长 / 收藏，聚合自 `play_events`、`favorites`）、可点击定位的进度条、上一首/下一首/收藏、**封面取色色板卡片** |
+| `/` | 首页 | 大标题、搜索框（跳到资料库筛选）、最近播放、为你推荐（曲库推荐）、当前播放卡、上传音乐入口 |
+| `/player/{id}` | 播放页 | 大封面与**翻面卡**（播放次数 / 第一次听 / 最近一次 / 累计时长 / 收藏，聚合自 `play_events`、`favorites`）、可点击定位的进度条、上一首/下一首/收藏、「看歌词」入口 |
 | `/library` | 资料库 | **拖拽 / 点选上传任意格式音乐**（进度与逐文件结果）、曲目表（专辑 / 流派 / BPM / 时长 / 格式标签）、关键词筛选（`?q=`） |
+| `/lyrics`、`/lyrics/{id}` | 歌词样式 | 读取内嵌 LRC / 同目录 `.lrc` 时间戳逐行同步；左「预览舞台」（模糊封面 + 颗粒 + 主题光晕 + 播放键/进度）+ 下「样式 8 套」（流光 / 映色 / 大字 / 浮光 / 墨文 / 划记 / 雨夜 / 极简）；右参数面板 4 个标签页（动画 / 背景 / 字体 / 字幕，共 16 项可调并记在 `localStorage`）；点歌词行跳转；无时间戳歌词按每行约 4 秒估算 |
 | `/ai` | 歌曲分析（AI） | 选一首歌 → 读取元数据、BPM 与内嵌歌词 → 大模型输出结构化分析（风格 / 情绪 / 能量 / 主题 / 歌词解读 / 编曲听感 / 适合场景 / 亮点 / 风格参考），经 Pydantic 校验并缓存；未配置 API 或调用失败时自动降级本地规则；页面内「API 设置」可直接配置接口 |
 | `/report` | 听歌报告 | 周聆听时长与环比、7 日柱状图、最常听艺人、单曲循环、关键词、AI 小结 |
 
-全局：左侧玻璃侧栏（当前页高亮）+ 底部**悬浮玻璃播放坞**（封面 / 标题 / 上一首 / 播放暂停 / 下一首 / 可点击定位进度条 / 音量记忆）；空格键播放/暂停。`theme-{slug}` 类挂在 `.app` 根节点，整屏（含侧栏与播放坞）一起切换到该封面的强调色；中性色始终使用 Apple 语义色板，明暗外观跟随系统（`prefers-color-scheme`），不提供应用内明暗开关。
+全局：左侧玻璃侧栏（当前页高亮）+ 底部**悬浮玻璃播放坞**（封面 / 标题 / 上一首 / 播放暂停 / 下一首 / 可点击定位进度条 / 音量记忆）；空格键播放/暂停。播放状态同时挂在 `body` 与 `.screen` 的 `.is-playing` 上：主播放键、播放坞播放键、歌词舞台播放键统一在 ▶ / ❚❚ 间切换（播放坞不在 `.screen` 内，靠 `body` 才能一起切）。`theme-{slug}` 类挂在 `.app` 根节点，整屏（含侧栏与播放坞）一起切换到该封面的强调色；中性色始终使用 Apple 语义色板，明暗外观跟随系统（`prefers-color-scheme`），不提供应用内明暗开关。首页与播放页原有的「封面取色」色板卡已移除，取色结果仍作为主题色与 `/api/tracks/{id}/palette` 数据保留。
 
 静态挂载：`/static`（界面资源、演示曲与封面）、`/media`（`data/music` 下的本地音频，Starlette FileResponse 支持 Range → 206）。
 
@@ -99,7 +101,7 @@ REST API：`GET /api/tracks`、`POST /api/tracks/upload`（multipart，字段名
 ```
 monet-music/
 ├── app/
-│   ├── main.py                 # FastAPI 入口、5 个页面路由、模板上下文与过滤器
+│   ├── main.py                 # FastAPI 入口、6 个页面路由、模板上下文与过滤器
 │   ├── api/routes.py           # REST API（Pydantic 校验 + 任意格式上传接口）
 │   ├── core/
 │   │   ├── config.py           # 路径 + .env + 页面保存的 AI 接口配置（data/ai_config.json）
@@ -110,6 +112,7 @@ monet-music/
 │   │   ├── seed.py             # 演示数据：曲库、播放事件、收藏（单曲演示库）
 │   │   ├── library.py          # 曲目查询 / 最近播放 / 播放事件 / 收藏 / 翻面卡聚合
 │   │   ├── analytics.py        # 听歌报告：周聚合、环比、关键词、AI 小结
+│   │   ├── lyrics.py           # 歌词：读取内嵌 / 同目录 .lrc → 解析时间戳（含多时间戳展开）→ 样式预设列表
 │   │   ├── song_analysis.py    # AI 歌曲分析：读歌词/特征 → LLM（Pydantic 校验）+ 本地规则兜底 + SQLite 缓存
 │   │   ├── importer.py         # 导入核心：读标签 / 封面 / 氛围推断 / 内容判定 / ffmpeg 转 FLAC / register_track
 │   │   └── uploads.py          # 网页上传：任意格式 → 原生直存或转 FLAC → 登记
@@ -117,7 +120,7 @@ monet-music/
 ├── static/
 │   ├── css/desktop.css         # Apple HIG 语义色 + Liquid Glass 功能层 + 主题强调色变量
 │   ├── css/themes.css          # 自动生成：每个封面主题的亮色块 + 暗色媒体查询块
-│   ├── js/app.js               # 播放内核、播放条、进度拖动、音量、收藏、翻面、歌曲分析、上传
+│   ├── js/app.js               # 播放内核、播放条、进度拖动、音量、收藏、翻面、歌词同步与样式面板、歌曲分析、上传
 │   ├── audio/wu-neng.mp3       # 演示曲《無能》
 │   ├── covers/wu-neng.jpg      # 《無能》封面（取自 MP3 内嵌封面）
 │   ├── icons/  manifest.json   # 图标（黑底白字“一”）与 PWA 清单
@@ -185,7 +188,15 @@ monet-music/
 
 **选型理由**：取色、BPM、时长、播放次数等「算数」交给规则与公式；歌词意象、风格情绪这类非结构化理解交给 LLM，并校验结构、记录 `engine/model/fallback_reason`，让“这次是不是 AI”写得明明白白。
 
-### 5) 听歌报告（`app/services/analytics.py`）
+### 5) 歌词同步与样式（`app/services/lyrics.py` + 歌词页）
+
+**取词顺序**：音频同目录、同文件名的 `.lrc`（UTF-8 / GB18030 自动识别）优先 → 音频内嵌歌词（ID3 `USLT`、MP4 `©lyr`、Vorbis `LYRICS`、ASF `WM/Lyrics`，与歌曲分析同一套容器范围）→ 都没有时显示空状态。`parse_lrc()` 支持 `[mm:ss.xx]` / `[mm:ss:xx]` / `[mm:ss]`，一行多个时间戳（副歌复用）会展开成多行，`[ti:]/[ar:]` 等元数据标签与空文本的间奏时间戳会被跳过。
+
+**逐行同步**：前端按 `audio.currentTime` 二分查找最后一条 `t ≤ now + offset` 的歌词，给该行加 `.is-active`、下一行 `.is-next`、之前行 `.is-past`；整列用 `translate3d` 把当前行滚到舞台垂直中心（`rAF` 在播放时驱动，暂停时停在原地）。没有时间戳的纯文本歌词按每行约 4 秒估算推进，不假装精确同步。点击任意带时间的歌词行会把 `audio.currentTime` 设到该行开头；舞台内的播放键、进度条复用全局播放内核（`data-player-toggle` / `data-seek`）。
+
+**样式与参数**：8 套样式（流光 / 映色 / 大字 / 浮光 / 墨文 / 划记 / 雨夜 / 极简）由 `.ly-stage[data-style=…]` 的 CSS 规则实现，不复制 DOM；面板 4 个标签页共 16 项参数（动效开关、当前句放大、动效强度、切换快慢、背景模糊、背景明暗、律动光晕、颗粒纹理、字体、字重、字号、行距、对齐、相邻歌词、时间码、歌词偏移）通过 CSS 自定义属性 / `data-*` 属性实时生效，全部存 `localStorage`（`monet-lyrics-v1`），「默认」一键还原。字体大小用 `min(字号, 7vw)` 兜底窄屏，`prefers-reduced-motion` 下动画自动关闭。
+
+### 6) 听歌报告（`app/services/analytics.py`）
 
 按上一个完整自然周聚合 `play_events`：总时长、环比、峰值日、每日分布、最常听艺人、单曲循环、关键词与规则化 AI 小结。当前演示数据（12.14–12.20）：4 小时 42 分、环比 +17%、峰值周四 59 分钟、最常听 österreich / 鎌野愛、单曲循环《無能》77 次、关键词 夜晚 / 氛围、平均 90 BPM。
 
@@ -208,6 +219,7 @@ monet-music/
 - 应用没有登录与权限控制，设计为**本机单人使用**；不要直接暴露到公网。
 - 歌曲分析默认走本地规则；在页面「API 设置」或 `.env` 配置 OpenAI 兼容接口（Base URL / API Key / 模型）后由大模型解读，需按提供方文档确认模型名与网络，调用费用由提供方按 token 计费；模型可能出错或产生不准确解读，结果仅供参考，页面同时保留本地规则结果可对照；分析质量受歌词是否内嵌与元数据完整度影响（《無能》内嵌日文歌词 38 行、无流派标签）。
 - 演示播放记录为脚本生成的虚构数据（单曲 143 次、周 77 次），自己点播放或上传新歌后会继续变化。
+- 歌词只读取音频内嵌或同目录 `.lrc`，不联网搜索歌词；没有时间戳的歌词只能按每行约 4 秒估算推进；日语 / 中文以外没有翻译字幕。演示曲《無能》的歌词为日文（内嵌 38 行 LRC），无逐字时间戳。
 
 ## 数据与声明
 

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import config  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import analytics, palette, song_analysis  # noqa: E402
+from app.services import analytics, lyrics, palette, song_analysis  # noqa: E402
 from app.services.palette import (  # noqa: E402
     _DARK_TINT as DARK_TINT,
     _LIGHT_TINT as LIGHT_TINT,
@@ -209,11 +209,40 @@ def test_weekly_report_shape():
     assert report["keywords"] and report["ai_summary"]
 
 
+def test_lrc_parse_and_demo_lyrics_sync():
+    """LRC 解析：多时间戳展开、元数据标签跳过、间奏空行丢弃；演示曲读到内嵌同步歌词。"""
+    parsed = lyrics.parse_lrc(
+        "[ti:测试]\n[ar:某人]\n[00:01.50]第一句\n[00:05.000][00:10.25]副歌\n[00:08.00]\n"
+        "[00:12:5]冒号毫秒\n"
+    )
+    assert parsed["synced"] is True
+    texts = [line["text"] for line in parsed["lines"]]
+    assert texts.count("副歌") == 2
+    assert "测试" not in texts and "某人" not in texts
+    assert [line["t"] for line in parsed["lines"]] == [1.5, 5.0, 10.25, 12.5]
+
+    plain = lyrics.parse_lrc("没有时间戳的第一行\n\n第二行")
+    assert plain["synced"] is False
+    assert [line["text"] for line in plain["lines"]] == ["没有时间戳的第一行", "第二行"]
+    assert all(line["t"] is None for line in plain["lines"])
+
+    from app.services import library
+
+    track = library.all_tracks()[0]
+    got = lyrics.get_lyrics(track)
+    assert got["synced"] is True and got["lines"]
+    assert "夢を見たんだよ" in [line["text"] for line in got["lines"]]
+    first_sung = next(line for line in got["lines"] if line["text"] == "夢を見たんだよ")
+    assert 9.5 < first_sung["t"] < 10.5
+
+
 def test_pages_and_api_smoke():
     with TestClient(app) as client:
         home = client.get("/")
         assert home.status_code == 200
-        assert "现在就听" in home.text and "封面取色" in home.text
+        assert "现在就听" in home.text
+        # 封面取色卡已从页面移除（取色只作为主题与 /api/tracks/{id}/palette 数据保留）
+        assert "封面取色" not in home.text
         assert "theme-wu-neng" in home.text
         # 品牌已改为「一」，旧品牌字样不再出现
         assert "Monet Music" not in home.text and "莫奈音乐" not in home.text
@@ -221,10 +250,19 @@ def test_pages_and_api_smoke():
         player = client.get("/player/1")
         assert player.status_code == 200
         assert "無能" in player.text and "theme-wu-neng" in player.text
+        assert "封面取色" not in player.text and "看歌词" in player.text
 
         for path, marker in [("/library", "资料库"), ("/report", "本周回顾"), ("/ai", "歌曲分析")]:
             res = client.get(path)
             assert res.status_code == 200 and marker in res.text
+
+        lyrics_page = client.get("/lyrics")
+        assert lyrics_page.status_code == 200
+        assert "歌词样式" in lyrics_page.text and "data-lyrics-root" in lyrics_page.text
+        assert "data-ly-style=" in lyrics_page.text and "夢を見たんだよ" in lyrics_page.text
+        assert "歌词 · 無能" in lyrics_page.text
+        assert client.get("/lyrics/1").status_code == 200
+        assert client.get("/lyrics/9999").status_code == 404
 
         analysis_page = client.get("/ai?track_id=1")
         assert analysis_page.status_code == 200

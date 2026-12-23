@@ -52,22 +52,6 @@
     </div>
 
     <aside class="home-side">
-      <section class="card palette-card">
-        <div class="card-head">
-          <h3>封面取色</h3>
-          <span class="pill-tag">{{ seed_hex }}</span>
-        </div>
-        <p class="tip t-footnote t-secondary">跟随《{{ theme_track }}》封面实时提取</p>
-        <div class="swatches">
-          {% for hexv in swatches %}
-          <div class="swatch">
-            <i style="background: {{ hexv }}"></i>
-            <span>{{ hexv }}</span>
-          </div>
-          {% endfor %}
-        </div>
-      </section>
-
       {% if now_playing %}
       <a class="card now-card" href="/player/{{ now_playing.id }}">
         <span class="now-cover" style="background-image:url('{{ now_playing.cover }}')"></span>

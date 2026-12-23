@@ -1,0 +1,14 @@
+{% extends "pages/_base.html" %}
+{% block title %}歌词 · {{ track.title if track else '一' }}{% endblock %}
+{% block screen %}{% include "screens/_lyrics.html" %}{% endblock %}
+{% block data %}
+<script>
+window.MONET = {
+  page: 'lyrics',
+  track: {{ track|tojson }},
+  prevUrl: {{ prev_url|tojson }},
+  nextUrl: {{ next_url|tojson }},
+  lyrics: {{ lyrics|tojson }}
+};
+</script>
+{% endblock %}

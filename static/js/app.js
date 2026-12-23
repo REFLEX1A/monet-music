@@ -39,6 +39,7 @@
   const fillEl = $('.np-fill');
   const knobEl = $('.np-knob');
   const timeCur = $('[data-time-current]');
+  let onLyricsTick = null; // 歌词页（若存在）注册的逐行同步回调
 
   function currentDuration() {
     if (audio.duration && isFinite(audio.duration) && audio.duration > 0) return audio.duration;
@@ -58,6 +59,15 @@
       if (timeCur) timeCur.textContent = fmt(cur);
     }
     $$('[data-seek]').forEach((el) => el.setAttribute('aria-valuenow', String(Math.round(pct))));
+    if (onLyricsTick) onLyricsTick();
+  }
+
+  // 播放状态：播放条（.playerbar）在 .screen 之外，所以同时给 body 加 .is-playing，
+  // 让页面里的主播放键、播放条按钮、歌词舞台按钮全都从 ▶ 切成 ❚❚。
+  function markPlaying(on) {
+    if (screen) screen.classList.toggle('is-playing', on);
+    document.body.classList.toggle('is-playing', on);
+    $$('[data-player-toggle]').forEach((btn) => btn.setAttribute('aria-label', on ? '暂停' : '播放'));
   }
 
   let logged = false;
@@ -72,11 +82,11 @@
   }
 
   audio.addEventListener('play', () => {
-    if (screen) screen.classList.add('is-playing');
+    markPlaying(true);
     logPlay();
   });
-  audio.addEventListener('pause', () => screen && screen.classList.remove('is-playing'));
-  audio.addEventListener('ended', () => screen && screen.classList.remove('is-playing'));
+  audio.addEventListener('pause', () => markPlaying(false));
+  audio.addEventListener('ended', () => markPlaying(false));
   audio.addEventListener('timeupdate', updateProgress);
   audio.addEventListener('loadedmetadata', updateProgress);
   audio.addEventListener('durationchange', updateProgress);
@@ -84,7 +94,7 @@
   function togglePlay(e) {
     if (e) { e.preventDefault(); e.stopPropagation(); }
     if (audio.paused) {
-      audio.play().catch(() => screen && screen.classList.remove('is-playing'));
+      audio.play().catch(() => markPlaying(false));
     } else {
       audio.pause();
     }
@@ -496,5 +506,258 @@
         renderUploadResults(JSON.parse(cached));
       }
     } catch (err) { /* ignore */ }
+  }
+
+  // ── 歌词页：LRC 逐行同步 + 样式 / 动效设置（localStorage 记忆） ──
+  const lyRoot = $('[data-lyrics-root]');
+  if (lyRoot) {
+    const stage = $('[data-ly-stage]', lyRoot);
+    const viewport = $('[data-ly-viewport]', lyRoot);
+    const linesBox = $('[data-ly-lines]', lyRoot);
+    const lineEls = linesBox ? $$('.ly-line', linesBox) : [];
+    const lyFill = $('[data-ly-fill]', lyRoot);
+    const lyCur = $('[data-ly-cur]', lyRoot);
+    const lyDur = $('[data-ly-dur]', lyRoot);
+    const lySeek = $('.ly-progress', lyRoot);
+    const synced = !!(cfg.lyrics && cfg.lyrics.synced) && lineEls.some((el) => el.dataset.t !== '');
+    const times = lineEls.map((el) => (el.dataset.t === '' ? null : Number(el.dataset.t)));
+    const styleIds = $$('[data-ly-style]', lyRoot).map((el) => el.dataset.lyStyle);
+
+    const DEFAULTS = {
+      style: styleIds[0] || 'liuguang',
+      fx: true, emphasize: true, motion: 1, dur: 0.45,
+      blur: 26, dim: 0.5, halo: true, grain: true,
+      font: 'sans', size: 34, weight: 700, lead: 1.55,
+      align: 'center', offset: 0, neighbors: true, times: false,
+    };
+    const RANGES = {
+      motion: [0.5, 1.5], dur: [0.15, 0.8], blur: [8, 48], dim: [0.25, 0.75],
+      size: [22, 54], lead: [1.2, 2.2], offset: [-0.5, 0.5],
+    };
+    const FMT = {
+      motion: (v) => `${Number(v).toFixed(2)}x`,
+      dur: (v) => `${Number(v).toFixed(2)}s`,
+      blur: (v) => `${Math.round(v)}px`,
+      dim: (v) => Number(v).toFixed(2),
+      size: (v) => `${Math.round(v)}px`,
+      lead: (v) => Number(v).toFixed(2),
+      offset: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}s`,
+    };
+    const LS_KEY = 'monet-lyrics-v1';
+
+    function normalize(raw) {
+      const next = { ...DEFAULTS };
+      if (!raw || typeof raw !== 'object') return next;
+      Object.keys(DEFAULTS).forEach((key) => {
+        const def = DEFAULTS[key];
+        const val = raw[key];
+        if (typeof def === 'boolean') {
+          if (typeof val === 'boolean') next[key] = val;
+        } else if (typeof def === 'number') {
+          if (val !== null && val !== '' && isFinite(Number(val))) next[key] = Number(val);
+        } else if (typeof val === 'string') {
+          next[key] = val;
+        }
+      });
+      Object.entries(RANGES).forEach(([key, [lo, hi]]) => {
+        next[key] = Math.min(hi, Math.max(lo, next[key]));
+      });
+      if (!styleIds.includes(next.style)) next.style = DEFAULTS.style;
+      if (!['sans', 'serif', 'mono'].includes(next.font)) next.font = DEFAULTS.font;
+      if (!['center', 'left'].includes(next.align)) next.align = DEFAULTS.align;
+      if (![500, 600, 700].includes(Number(next.weight))) next.weight = DEFAULTS.weight;
+      return next;
+    }
+
+    let state = DEFAULTS;
+    try {
+      state = normalize(JSON.parse(localStorage.getItem(LS_KEY) || 'null'));
+    } catch (err) {
+      state = { ...DEFAULTS };
+    }
+
+    function saveState() {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (err) { /* 隐私模式忽略 */ }
+    }
+
+    let activeTab = 'motion';
+
+    function syncControls() {
+      $$('[data-ly-toggle]', lyRoot).forEach((el) => el.setAttribute('aria-checked', String(!!state[el.dataset.lyToggle])));
+      $$('[data-ly-range]', lyRoot).forEach((el) => {
+        const key = el.dataset.lyRange;
+        const val = state[key];
+        if (document.activeElement !== el) el.value = String(val);
+        const min = Number(el.min);
+        const max = Number(el.max);
+        const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+        el.style.setProperty('--p', `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`);
+        const out = $(`[data-ly-out="${key}"]`, lyRoot);
+        if (out) out.textContent = FMT[key] ? FMT[key](val) : String(val);
+      });
+      $$('[data-ly-seg]', lyRoot).forEach((seg) => {
+        const key = seg.dataset.lySeg;
+        $$('button', seg).forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.value === String(state[key]))));
+      });
+      $$('[data-ly-style]', lyRoot).forEach((btn) => {
+        const on = btn.dataset.lyStyle === state.style;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', String(on));
+      });
+      $$('[data-ly-tab]', lyRoot).forEach((tab) => {
+        const on = tab.dataset.lyTab === activeTab;
+        tab.classList.toggle('is-active', on);
+        tab.setAttribute('aria-selected', String(on));
+      });
+      $$('[data-ly-pane]', lyRoot).forEach((pane) => {
+        pane.hidden = pane.dataset.lyPane !== activeTab;
+      });
+    }
+
+    let activeIdx = -2;
+
+    function recenter() {
+      if (!linesBox || !viewport || activeIdx < 0 || !lineEls[activeIdx]) return;
+      const el = lineEls[activeIdx];
+      const target = viewport.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
+      linesBox.style.transform = `translate3d(0, ${Math.round(target)}px, 0)`;
+    }
+
+    function applyState() {
+      if (stage) {
+        stage.dataset.style = state.style;
+        stage.dataset.fx = state.fx ? 'on' : 'off';
+        stage.dataset.emphasize = state.emphasize ? 'on' : 'off';
+        stage.dataset.halo = state.halo ? 'on' : 'off';
+        stage.dataset.grain = state.grain ? 'on' : 'off';
+        stage.dataset.font = state.font;
+        stage.dataset.weight = String(state.weight);
+        stage.dataset.align = state.align;
+        stage.dataset.neighbors = state.neighbors ? 'on' : 'off';
+        stage.dataset.times = state.times ? 'on' : 'off';
+        stage.style.setProperty('--ly-motion', String(state.motion));
+        stage.style.setProperty('--ly-dur', `${state.dur}s`);
+        stage.style.setProperty('--ly-blur', `${state.blur}px`);
+        stage.style.setProperty('--ly-dim', String(state.dim));
+        stage.style.setProperty('--ly-size', `${state.size}px`);
+        stage.style.setProperty('--ly-lead', String(state.lead));
+      }
+      syncControls();
+      recenter();
+    }
+
+    const LINE_SEC = 4; // 没有时间戳的纯文本歌词：按每行约 4 秒估算推进
+
+    function indexAt(now) {
+      if (!lineEls.length) return -1;
+      const t = (Number(now) || 0) + state.offset;
+      if (synced) {
+        let lo = 0;
+        let hi = lineEls.length - 1;
+        let ans = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (times[mid] <= t) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+        }
+        return ans;
+      }
+      return Math.min(lineEls.length - 1, Math.floor(Math.max(0, t) / LINE_SEC));
+    }
+
+    function setActive(idx) {
+      if (idx === activeIdx) return;
+      activeIdx = idx;
+      lineEls.forEach((el, i) => {
+        el.classList.toggle('is-active', i === idx);
+        el.classList.toggle('is-next', i === idx + 1);
+        el.classList.toggle('is-past', i < idx);
+      });
+      recenter();
+    }
+
+    function tick() {
+      const dur = currentDuration();
+      const cur = audio.currentTime || 0;
+      const pct = dur ? Math.min(100, (cur / dur) * 100) : 0;
+      if (lyFill) lyFill.style.width = `${pct}%`;
+      if (lyCur) lyCur.textContent = fmt(cur);
+      if (lyDur && audio.duration && isFinite(audio.duration)) lyDur.textContent = fmt(audio.duration);
+      if (lySeek) lySeek.setAttribute('aria-valuenow', String(Math.round(pct)));
+      if (lineEls.length) setActive(indexAt(cur));
+    }
+
+    let rafId = 0;
+    function loop() {
+      tick();
+      if (!audio.paused) rafId = requestAnimationFrame(loop);
+    }
+    audio.addEventListener('play', () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    });
+    audio.addEventListener('pause', () => cancelAnimationFrame(rafId));
+
+    if (linesBox) {
+      linesBox.addEventListener('click', (e) => {
+        const li = e.target.closest('.ly-line');
+        if (!li || !li.classList.contains('is-seekable')) return;
+        const t = Number(li.dataset.t);
+        const dur = currentDuration();
+        if (!dur || !isFinite(t)) return;
+        audio.currentTime = Math.min(Math.max(0, t + 0.01), Math.max(0, dur - 0.05));
+        tick();
+      });
+    }
+
+    window.addEventListener('resize', recenter);
+
+    lyRoot.addEventListener('click', (e) => {
+      const styleBtn = e.target.closest('[data-ly-style]');
+      if (styleBtn) {
+        state.style = styleBtn.dataset.lyStyle;
+        applyState();
+        saveState();
+        return;
+      }
+      const tab = e.target.closest('[data-ly-tab]');
+      if (tab) {
+        activeTab = tab.dataset.lyTab;
+        syncControls();
+        return;
+      }
+      const toggle = e.target.closest('[data-ly-toggle]');
+      if (toggle) {
+        const key = toggle.dataset.lyToggle;
+        state[key] = !state[key];
+        applyState();
+        saveState();
+        return;
+      }
+      const segBtn = e.target.closest('[data-ly-seg] button');
+      if (segBtn) {
+        const key = segBtn.closest('[data-ly-seg]').dataset.lySeg;
+        state[key] = key === 'weight' ? Number(segBtn.dataset.value) : segBtn.dataset.value;
+        applyState();
+        saveState();
+        return;
+      }
+      if (e.target.closest('[data-ly-reset]')) {
+        state = { ...DEFAULTS };
+        applyState();
+        saveState();
+      }
+    });
+    lyRoot.addEventListener('input', (e) => {
+      const range = e.target.closest('[data-ly-range]');
+      if (!range) return;
+      state[range.dataset.lyRange] = Number(range.value);
+      applyState();
+      saveState();
+    });
+
+    onLyricsTick = tick;
+    applyState();
+    tick();
+    recenter();
   }
 })();

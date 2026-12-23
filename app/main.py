@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from .api.routes import router as api_router
 from .core import config
-from .services import analytics, demo_assets, library, palette, seed, song_analysis
+from .services import analytics, demo_assets, library, lyrics, palette, seed, song_analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -34,6 +34,13 @@ def _fmt_label(audio_url: str) -> str:
 
 templates.env.filters["mmss"] = _mmss
 templates.env.filters["fmt_label"] = _fmt_label
+
+# 歌词来源的页内徽标文案
+LYRICS_SOURCE_LABEL = {
+    "sidecar": "同目录 LRC",
+    "embedded": "内嵌 LRC",
+    "none": "暂无歌词",
+}
 
 _palettes_cache: dict | None = None
 
@@ -105,15 +112,11 @@ def home_context() -> dict:
     featured = now or (tracks[0] if tracks else None)
     recent = library.recent_tracks(4) or tracks[:4]
     recommended = [{"track": t, "reason": _reco_reason(t)} for t in tracks[:4]]
-    pal = palettes().get(featured["slug"]) if featured else None
     return {
         "recent": recent,
         "recommended": recommended,
         "now_playing": now,
         "theme_slug": _theme_slug(featured["slug"] if featured else None),
-        "theme_track": featured["title"] if featured else "—",
-        "swatches": pal["swatches"] if pal else [],
-        "seed_hex": pal["seed"]["hex"] if pal else "—",
         "today_label": _today_label(),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
@@ -125,21 +128,42 @@ def player_context(track_id: int) -> dict | None:
     if not track:
         return None
     prev_track, next_track = library.neighbors(track_id)
-    pal = palettes().get(track["slug"]) or palette.build_palette(config.ROOT / track["cover"].lstrip("/"))
-    dark = pal["dark"]
     return {
         "track": track,
         "prev_track": prev_track,
         "next_track": next_track,
         "favorite": library.is_favorite(track_id),
         "back": library.track_stats(track_id),
-        "seed_hex": pal["seed"]["hex"],
-        "swatch_hexes": [dark["primary"], dark["tertiary"], dark["secondary"],
-                         dark["primary-container"], dark["surface-highest"]],
         "now_playing": _now_playing(),
         "theme_slug": track["slug"],
         "next_url": f"/player/{next_track['id']}",
         "prev_url": f"/player/{prev_track['id']}",
+    }
+
+
+def lyrics_context(track_id: int | None = None) -> dict | None:
+    """歌词页：默认当前曲目，可指定 track_id；读取 LRC 时间戳、封面主题色与歌词样式预设。"""
+    track = library.get_track(track_id) if track_id is not None else None
+    if track_id is not None and track is None:
+        return None
+    if track is None:
+        track = _now_playing() or (library.all_tracks() or [None])[0]
+    data = lyrics.get_lyrics(track) if track else {"source": "none", "lines": [], "synced": False}
+    prev_track, next_track = library.neighbors(track["id"]) if track else (None, None)
+    pal = palettes().get(track["slug"]) if track else None
+    tint = ((pal or {}).get("dark") or {}).get("accent-text") or "#ffffff"
+    return {
+        "track": track,
+        "lyrics": data,
+        "lyrics_label": LYRICS_SOURCE_LABEL.get(data["source"], "暂无歌词"),
+        "tint": tint,
+        "styles": lyrics.STYLES,
+        "prev_track": prev_track,
+        "next_track": next_track,
+        "now_playing": track or _now_playing(),
+        "theme_slug": _theme_slug(track["slug"] if track else None),
+        "next_url": f"/lyrics/{next_track['id']}" if next_track else "/lyrics",
+        "prev_url": f"/lyrics/{prev_track['id']}" if prev_track else "/lyrics",
     }
 
 
@@ -211,7 +235,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.6.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -245,3 +269,16 @@ def page_report(request: Request):
 @app.get("/ai", response_class=HTMLResponse)
 def page_ai(request: Request, track_id: int | None = None):
     return templates.TemplateResponse(request, "pages/ai.html", ai_context(track_id))
+
+
+@app.get("/lyrics", response_class=HTMLResponse)
+def page_lyrics(request: Request):
+    return templates.TemplateResponse(request, "pages/lyrics.html", lyrics_context())
+
+
+@app.get("/lyrics/{track_id}", response_class=HTMLResponse)
+def page_lyrics_track(request: Request, track_id: int):
+    ctx = lyrics_context(track_id)
+    if ctx is None:
+        raise HTTPException(status_code=404, detail="曲目不存在")
+    return templates.TemplateResponse(request, "pages/lyrics.html", ctx)
