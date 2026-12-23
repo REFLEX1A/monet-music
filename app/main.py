@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from .api.routes import router as api_router
 from .core import config
-from .services import analytics, demo_assets, library, lyrics, palette, seed, song_analysis
+from .services import analytics, demo_assets, library, lyrics, palette, seed, song_analysis, translation
 
 ROOT = Path(__file__).resolve().parents[1]
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -142,7 +142,8 @@ def player_context(track_id: int) -> dict | None:
 
 
 def lyrics_context(track_id: int | None = None) -> dict | None:
-    """歌词页：默认当前曲目，可指定 track_id；读取带时间戳的歌词供动态歌词舞台逐句播放。"""
+    """歌词页：默认当前曲目，可指定 track_id；读取带时间戳的歌词供动态歌词舞台逐句播放，
+    并带上 AI 翻译所需的接口状态、语言选项与已缓存的译文。"""
     track = library.get_track(track_id) if track_id is not None else None
     if track_id is not None and track is None:
         return None
@@ -150,6 +151,11 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         track = _now_playing() or (library.all_tracks() or [None])[0]
     data = lyrics.get_lyrics(track) if track else {"source": "none", "lines": [], "synced": False}
     prev_track, next_track = library.neighbors(track["id"]) if track else (None, None)
+    settings = config.get_ai_settings()
+    texts = [str(line["text"]) for line in data["lines"]]
+    source_lang = translation.detect_language(texts) if texts else ""
+    default_lang = translation.default_target(source_lang)
+    saved = translation.cached_all(track["id"], texts) if (track and texts) else {}
     return {
         "track": track,
         "lyrics": data,
@@ -160,6 +166,14 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         "theme_slug": _theme_slug(track["slug"] if track else None),
         "next_url": f"/lyrics/{next_track['id']}" if next_track else "/lyrics",
         "prev_url": f"/lyrics/{prev_track['id']}" if prev_track else "/lyrics",
+        "langs": translation.public_languages(),
+        "source_lang": source_lang,
+        "default_lang": default_lang,
+        "translations": saved,
+        "ai_enabled": settings["enabled"],
+        "ai_base_url": settings["base_url"],
+        "ai_model": settings["model"],
+        "ai_has_key": bool(settings["api_key"]),
     }
 
 
@@ -231,7 +245,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.8.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.9.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import config  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import analytics, lyrics, palette, song_analysis  # noqa: E402
+from app.services import analytics, lyrics, palette, song_analysis, translation  # noqa: E402
 from app.services.palette import (  # noqa: E402
     _DARK_TINT as DARK_TINT,
     _LIGHT_TINT as LIGHT_TINT,
@@ -238,6 +238,160 @@ def test_lrc_parse_and_demo_lyrics_sync():
     # 演示曲内嵌 LRC 开头两行是「作词 / 作曲 : 高橋國光」署名，不算歌词：第一句就是第一句唱词
     assert got["lines"][0]["text"] == "夢を見たんだよ"
     assert not any("作词" in line["text"] or "作曲" in line["text"] for line in got["lines"])
+
+
+def test_lyrics_translation_service_without_api(monkeypatch):
+    """未配置 AI 接口：翻译如实报 not_configured，不编造译文；不支持的语言 / 无歌词也如实报错。"""
+    import pytest
+
+    from app.services import library
+
+    track = library.get_track(1)
+    disabled = {"base_url": "", "api_key": "", "model": "", "enabled": False, "source": "none"}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: disabled)
+    with pytest.raises(translation.TranslateError) as err:
+        translation.translate(track, lang="zh", save=False)
+    assert err.value.code == "not_configured"
+    assert "AI" in err.value.message
+
+    with pytest.raises(translation.TranslateError) as err:
+        translation.translate(track, lang="xx", save=False)
+    assert err.value.code == "bad_lang"
+
+    empty = {"id": 9999, "title": "无歌词", "artist": "x", "audio": "/media/none.mp3"}
+    with pytest.raises(translation.TranslateError) as err:
+        translation.translate(empty, lang="zh", save=False)
+    assert err.value.code == "no_lyrics"
+
+
+def test_lyrics_translation_calls_llm_dedupes_and_aligns_lines(monkeypatch):
+    """翻译：去重后送模型、译文按原顺序对回每一句、行数不符会重试、仍不符则报错。"""
+    import json
+
+    import httpx
+    import pytest
+
+    from app.services import library
+
+    track = library.get_track(1)
+    got = lyrics.get_lyrics(track)
+    texts = [line["text"] for line in got["lines"]]
+    unique = list(dict.fromkeys(texts))
+    assert len(unique) < len(texts)  # 演示曲有重复句（副歌 / 多时间戳），应去重后再送模型
+
+    settings = {"base_url": "https://example.test/v1", "api_key": "sk-test", "model": "demo-llm", "enabled": True}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: settings)
+    calls = []
+
+    class FakeResp:
+        def __init__(self, content):
+            self.content = content
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": self.content}}]}
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        body = json.loads(kwargs["json"]["messages"][1]["content"])
+        assert body["target_language"] == "简体中文"
+        lines = body["lines"]
+        payload = {"translations": [f"译文<{i}>" for i in range(len(lines))]}
+        return FakeResp("```json\n" + json.dumps(payload, ensure_ascii=False) + "\n```")
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    res = translation.translate(track, lang="zh", save=False)
+    assert res["engine"] == "llm" and res["model"] == "demo-llm" and res["cached"] is False
+    assert res["lang"] == "zh" and res["langLabel"] == "中文" and res["sourceLang"] == "ja"
+    assert len(res["translations"]) == len(texts) == res["lines"]
+    # 去重后只发一次；重复句映射到同一句译文
+    assert len(calls) == 1 and calls[0][0] == "https://example.test/v1/chat/completions"
+    sent = json.loads(calls[0][1]["json"]["messages"][1]["content"])["lines"]
+    assert sent == unique
+    by_text = {text: f"译文<{i}>" for i, text in enumerate(unique)}
+    assert res["translations"] == [by_text[text] for text in texts]
+    # 相同原文的句子译文一致（取任意一句重复出现的歌词）
+    rep = next(t for t in unique if texts.count(t) > 1)
+    first = texts.index(rep)
+    dup = texts.index(rep, first + 1)
+    assert res["translations"][first] == res["translations"][dup] == by_text[rep]
+
+    # 第一次返回行数不对 → 自动重试一次并成功
+    calls.clear()
+    state = {"n": 0}
+
+    def flaky_post(url, **kwargs):
+        calls.append(url)
+        state["n"] += 1
+        body = json.loads(kwargs["json"]["messages"][1]["content"])
+        if state["n"] == 1:
+            return FakeResp('{"translations": ["只有一句"]}')
+        payload = {"translations": [f"重试<{i}>" for i in range(len(body["lines"]))]}
+        return FakeResp(json.dumps(payload, ensure_ascii=False))
+
+    monkeypatch.setattr(httpx, "post", flaky_post)
+    ok = translation.translate(track, lang="zh", save=False)
+    assert len(calls) == 2 and ok["translations"][0] == "重试<0>"
+
+    # 两次都少行：报错，不硬凑译文
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: FakeResp('{"translations": ["只有一句"]}'))
+    with pytest.raises(translation.TranslateError) as err:
+        translation.translate(track, lang="zh", save=False)
+    assert err.value.code == "llm_unavailable"
+
+    # 接口抛网络错误：转成可读错误
+    def boom(*a, **k):
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(httpx, "post", boom)
+    with pytest.raises(translation.TranslateError) as err:
+        translation.translate(track, lang="zh", save=False)
+    assert err.value.code == "llm_unavailable" and "connection refused" in err.value.message
+
+
+def test_lyrics_translation_cache_invalidates_with_lyrics(tmp_path, monkeypatch):
+    """译文缓存：同一歌词指纹命中；歌词变化后签名不一致自动失效。"""
+    from app.core import database
+
+    db = tmp_path / "translation.db"
+    monkeypatch.setattr(config, "DB_PATH", db)
+    database.init_db()
+    texts_a = ["夢を見たんだよ", "夢を見たんだよ", "朝が来る"]
+    texts_b = ["夢を見たんだよ", "別の歌詞"]
+    sig = translation.signature_of(texts_a)
+    translation._save_cache(1, "zh", "llm", "demo-llm", sig, {"translations": ["我做了个梦", "我做了个梦", "清晨到来"]})
+
+    hit = translation.get_cached(1, "zh", texts_a)
+    assert hit and hit["cached"] is True and len(hit["translations"]) == 3
+    assert hit["translations"][0] == "我做了个梦" and hit["model"] == "demo-llm"
+    assert translation.get_cached(1, "zh", texts_b) is None  # 歌词变了 → 旧缓存作废
+    assert translation.get_cached(1, "en", texts_a) is None   # 不同语种互不影响
+
+
+def test_lyrics_translate_api_and_controls(monkeypatch):
+    """接口：未配置 AI → 400 not_configured；曲目不存在 → 404；歌词页有翻译入口、前奏提示与配置面板。"""
+    disabled = {"base_url": "", "api_key": "", "model": "", "enabled": False, "source": "none"}
+    monkeypatch.setattr(config, "get_ai_settings", lambda: disabled)
+    with TestClient(app) as client:
+        res = client.post("/api/lyrics/translate", json={"track_id": 1, "lang": "zh"})
+        assert res.status_code == 400
+        detail = res.json()["detail"]
+        assert detail["code"] == "not_configured" and detail["message"]
+        assert client.post("/api/lyrics/translate", json={"track_id": 9999}).status_code == 404
+        res = client.post("/api/lyrics/translate", json={"track_id": 1, "lang": "xx"})
+        assert res.status_code == 400 and res.json()["detail"]["code"] == "bad_lang"
+
+        lyrics_page = client.get("/lyrics/1").text
+        assert "data-ly-translate" in lyrics_page and "data-ly-lang" in lyrics_page
+        assert "data-ly-ai-panel" in lyrics_page and "data-ly-ai-form" in lyrics_page
+        assert "data-ly-intro" in lyrics_page
+        assert '"defaultLang": "zh"' in lyrics_page and '"sourceLang": "ja"' in lyrics_page
+        assert '"aiEnabled": false' in lyrics_page
+        # 默认目标是中文（日文歌词），下拉框含 4 个语种
+        for label in ("中文", "English", "日本語", "한국어"):
+            assert f">{label}</option>" in lyrics_page
 
 
 def test_pages_and_api_smoke():

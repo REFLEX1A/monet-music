@@ -1,7 +1,7 @@
 # 一 · 本地音乐播放器
 
 > 《数据科学与人工智能》结课作品 · 单人项目
-> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带**点歌即入的全屏动态歌词动画**（按 LRC 时间戳把每句歌词切成大字，粉笔质感逐行入场、镜头缓推，无设置面板；单击底部播放栏里的歌曲同样进歌词）、**站内 SPA 导航（切页不断播）**、**可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
+> 一个用 Python 写的**电脑端本地音乐播放器**：Apple HIG 语义色 + Liquid Glass 功能层（侧栏 / 悬浮播放坞）的桌面界面；**强调色由专辑封面实时提取（封面取色）并自动保证 WCAG 对比度 ≥ 4.5:1**；支持**上传任意格式音乐**（MP3 / FLAC / WAV / M4A / AAC / OGG / Opus / AIFF / APE / WavPack / WMA 等，浏览器不能直接播放的自动转成 FLAC）；内置**一首演示曲《無能》**，并带**点歌即入的全屏动态歌词动画**（按 LRC 时间戳把每句歌词切成大字，粉笔质感逐行入场、镜头缓推，无设置面板；歌词与歌曲严格同步，前奏阶段只提示“歌词将在 0:10 出现”、不提前出字；单击底部播放栏里的歌曲同样进歌词）、**歌词页内的 AI 翻译字幕**（中文 / English / 日本語 / 한국어，与歌曲分析共用 API 配置，逐句对齐并缓存）、**站内 SPA 导航（切页不断播）**、**可接入 API 的 AI 歌曲分析** 与 **听歌报告**。
 
 ![预览](preview/board.png)
 
@@ -12,7 +12,7 @@
 | `preview/board.png` / `board.html` | 视觉总览板（七张桌面端实机截图 + 《無能》封面取色的亮 / 暗两套强调色；HTML 图片已内联，可直接双击打开） |
 | `preview/home.png` | 首页 · 现在就听（亮色，主题色随封面变化） |
 | `preview/player.png` | 播放页 · 無能（亮色，封面翻面卡 + 播放记录） |
-| `preview/lyrics.png` | 全屏动态歌词页（铺满窗口：暗色网点底 + 手绘涂鸦 + 绿色色块 + 粉笔字三行入场 + 顶部退出 / 底部胶囊控制条） |
+| `preview/lyrics.png` | 全屏动态歌词页（铺满窗口：暗色网点底 + 手绘涂鸦 + 绿色色块 + 粉笔字三行入场 + 顶部退出 / 歌词来源 / AI 翻译入口 + 底部胶囊控制条） |
 | `preview/flip-front.png` / `flip-back.png` | 播放页封面翻面：正面封面 / 背面播放记录（“看不见的背面”） |
 | `preview/library.png` | 资料库 · 任意格式上传区与曲目表 |
 | `preview/report.png` | 听歌报告 · 本周回顾 |
@@ -29,7 +29,7 @@ run.bat
 也可直接用 uvicorn：`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`，再打开 <http://127.0.0.1:8000>。
 首次启动若发现曲库为空会自动补齐演示数据，**无需联网、无需 API Key 也能完整演示**。
 
-运行测试：`python -m pytest -q`（共 29 项）。`run.bat` 会按「`.venv` → PATH 里的 `python` → `py -3` → WorkBuddy 自带 Python → 常见安装目录」逐个探测，**优先选用依赖齐全的解释器**；一个都缺依赖时会对第一个可用的 Python 自动执行 `pip install -r requirements.txt` 再启动（避免选中没装 uvicorn 的系统 `py -3` 而报 `ModuleNotFoundError`）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
+运行测试：`python -m pytest -q`（共 33 项）。`run.bat` 会按「`.venv` → PATH 里的 `python` → `py -3` → WorkBuddy 自带 Python → 常见安装目录」逐个探测，**优先选用依赖齐全的解释器**；一个都缺依赖时会对第一个可用的 Python 自动执行 `pip install -r requirements.txt` 再启动（避免选中没装 uvicorn 的系统 `py -3` 而报 `ModuleNotFoundError`）。重新导出预览板：`python scripts/export_preview.py` 生成 `preview/board.html`，再用浏览器整页截图即可（仓库已附带 `preview/board.png`；`preview/*.png` 为 1440px 宽桌面端实机截图）。
 
 ## 演示曲
 
@@ -86,7 +86,7 @@ python scripts/import_music.py --dry-run                    :: 只预览，不�
 | `/` | 首页 | 大标题、搜索框（跳到资料库筛选）、最近播放、为你推荐（曲库推荐）、当前播放卡、上传音乐入口 |
 | `/player/{id}` | 播放页 | 大封面与**翻面卡**（播放次数 / 第一次听 / 最近一次 / 累计时长 / 收藏，聚合自 `play_events`、`favorites`）、可点击定位的进度条、上一首/下一首/收藏 |
 | `/library` | 资料库 | **拖拽 / 点选上传任意格式音乐**（进度与逐文件结果）、曲目表（专辑 / 流派 / BPM / 时长 / 格式标签）、关键词筛选（`?q=`） |
-| `/lyrics`、`/lyrics/{id}` | **全屏**动态歌词（点歌 / 点播放栏歌曲即入） | 入口：首页与资料库的歌曲行、以及**底部播放栏里的歌曲**都指向 `/lyrics/{id}`（侧栏与播放页不放歌词按钮）。整页做成铺满视口的固定舞台（盖住侧栏与播放坞），左上「退出歌词」（或 Esc）回到进入前的页面、右上歌名与歌词来源；读取内嵌 LRC / 同目录 `.lrc` 时间戳：每句歌词切成 2~4 行大字，按时间逐行以「放大 + 去模糊」的粉笔质感入场，换句时旧句缩小虚化退场；暗色网点底 + 手绘涂鸦 + 三团绿色水彩色块随句换景，镜头缓推；底部胶囊控制条含播放 / 标题 / 时间 / 进度（可点按定位）/ 上下首 / 播放页；无歌词时显示提示。无时间戳歌词按每行约 4 秒估算 |
+| `/lyrics`、`/lyrics/{id}` | **全屏**动态歌词（点歌 / 点播放栏歌曲即入） | 入口：首页与资料库的歌曲行、以及**底部播放栏里的歌曲**都指向 `/lyrics/{id}`（侧栏与播放页不放歌词按钮）。整页做成铺满视口的固定舞台（盖住侧栏与播放坞），左上「退出歌词」（或 Esc，先关配置面板再退出）回到进入前的页面、中间歌名与歌词来源、右上**语言下拉 + AI 翻译**；读取内嵌 LRC / 同目录 `.lrc` 时间戳：**第一句时间戳之前不显示歌词**（舞台中央只提示“前奏 · 歌词将在 0:10 出现”），到点后每句歌词切成 2~4 行大字以「放大 + 去模糊」的粉笔质感逐行入场，换句时旧句缩小虚化退场；暗色网点底 + 手绘涂鸦 + 三团绿色水彩色块随句换景，镜头缓推；**AI 翻译**把当前句的译文以字幕胶囊显示在舞台下方（开关即时生效，语种可选中文 / English / 日本語 / 한국어，译文按曲目 + 语种缓存，未配置接口时在页内弹面板填写 Base URL / 模型 / API Key）；底部胶囊控制条含播放 / 标题 / 时间 / 进度（可点按定位）/ 上下首 / 播放页；无歌词时显示提示。无时间戳歌词按每行约 4 秒估算 |
 | `/ai` | 歌曲分析（AI） | 选一首歌 → 读取元数据、BPM 与内嵌歌词 → 大模型输出结构化分析（风格 / 情绪 / 能量 / 主题 / 歌词解读 / 编曲听感 / 适合场景 / 亮点 / 风格参考），经 Pydantic 校验并缓存；未配置 API 或调用失败时自动降级本地规则；页面内「API 设置」可直接配置接口 |
 | `/report` | 听歌报告 | 周聆听时长与环比、7 日柱状图、最常听艺人、单曲循环、关键词、AI 小结 |
 
@@ -94,7 +94,7 @@ python scripts/import_music.py --dry-run                    :: 只预览，不�
 
 静态挂载：`/static`（界面资源、演示曲与封面）、`/media`（`data/music` 下的本地音频，Starlette FileResponse 支持 Range → 206）。
 
-REST API：`GET /api/tracks`、`POST /api/tracks/upload`（multipart，字段名 `files`）、`GET /api/tracks/{id}/palette`、`POST /api/player/play`、`POST /api/favorites/{id}`、`GET /api/report/weekly`、`POST /api/ai/analyze`（`{track_id, force?}`）、`GET /api/ai/analysis/{track_id}`、`GET|POST /api/ai/config`、`GET /api/health`。
+REST API：`GET /api/tracks`、`POST /api/tracks/upload`（multipart，字段名 `files`）、`GET /api/tracks/{id}/palette`、`POST /api/player/play`、`POST /api/favorites/{id}`、`GET /api/report/weekly`、`POST /api/ai/analyze`（`{track_id, force?}`）、`GET /api/ai/analysis/{track_id}`、`POST /api/lyrics/translate`（`{track_id, lang, force?}`；未配置接口返回 400 `not_configured`）、`GET|POST /api/ai/config`、`GET /api/health`。
 
 ## 技术架构（框架）
 
@@ -113,6 +113,7 @@ monet-music/
 │   │   ├── library.py          # 曲目查询 / 最近播放 / 播放事件 / 收藏 / 翻面卡聚合
 │   │   ├── analytics.py        # 听歌报告：周聚合、环比、关键词、AI 小结
 │   │   ├── lyrics.py           # 歌词：读取内嵌 / 同目录 .lrc → 解析时间戳（多时间戳展开、跳过署名行）
+│   │   ├── translation.py      # AI 歌词翻译：去重逐句 → LLM 返回等长 JSON 译文 → 行数校验 / 重试 → SQLite 缓存
 │   │   ├── song_analysis.py    # AI 歌曲分析：读歌词/特征 → LLM（Pydantic 校验）+ 本地规则兜底 + SQLite 缓存
 │   │   ├── importer.py         # 导入核心：读标签 / 封面 / 氛围推断 / 内容判定 / ffmpeg 转 FLAC / register_track
 │   │   └── uploads.py          # 网页上传：任意格式 → 原生直存或转 FLAC → 登记
@@ -120,7 +121,7 @@ monet-music/
 ├── static/
 │   ├── css/desktop.css         # Apple HIG 语义色 + Liquid Glass 功能层 + 主题强调色变量
 │   ├── css/themes.css          # 自动生成：每个封面主题的亮色块 + 暗色媒体查询块
-│   ├── js/app.js               # SPA 导航（换 .app 不重建 audio）、播放内核、播放条、进度拖动、音量、收藏、翻面、全屏动态歌词排版与转场、歌曲分析、上传
+│   ├── js/app.js               # SPA 导航（换 .app 不重建 audio）、播放内核、播放条、进度拖动、音量、收藏、翻面、全屏动态歌词排版/同步/转场、AI 译文字幕与配置面板、歌曲分析、上传
 │   ├── audio/wu-neng.mp3       # 演示曲《無能》
 │   ├── covers/wu-neng.jpg      # 《無能》封面（取自 MP3 内嵌封面）
 │   ├── icons/  manifest.json   # 图标（黑底白字“一”）与 PWA 清单
@@ -196,11 +197,19 @@ monet-music/
 
 **取词顺序**：音频同目录、同文件名的 `.lrc`（UTF-8 / GB18030 自动识别）优先 → 音频内嵌歌词（ID3 `USLT`、MP4 `©lyr`、Vorbis `LYRICS`、ASF `WM/Lyrics`，与歌曲分析同一套容器范围）→ 都没有时显示空状态。`parse_lrc()` 支持 `[mm:ss.xx]` / `[mm:ss:xx]` / `[mm:ss]`，一行多个时间戳（副歌复用）会展开成多行；`[ti:]/[ar:]` 等元数据标签、空文本的间奏时间戳，以及带时间戳的「作词 / 作曲 : 某某」署名行都不算歌词。没有时间戳的纯文本歌词按每行约 4 秒估算推进，不假装精确同步。
 
-**逐句动画**：整页不做任何样式 / 参数设置面板（上一版的 8 套样式与 16 项参数已整块移除），版式由算法现算。`app.js` 用二分查找当前时间对应的歌词句（`indexAt`），`segment()` 按标点 / 空格分段并把长句均分成 2~4 个字一行；`LAYOUTS` 为 1~4 行的句子提供多套错落版式（左边缘、上边缘、字号 `--k`、倾角 `--r`），再叠一点由句号决定的稳定抖动，每句换一种排法。每行用 CSS 过渡延迟 `--d` 错峰入场：`scale(1.34) + blur(14px) + opacity 0` → 正常，字号 = `--k × 舞台宽度的 1%`（`--u` 随窗口尺寸更新）。换句时旧 `.ly-phrase` 加 `.is-leaving` 缩小虚化退场，新句接替，同时 `moveScene()` 给 `.ly-camera` 和三个 `.ly-blob` 换一套取景（`SCENES`：位移 / 缩放 / 旋转），两秒多缓动过去。
+**逐句动画与同步**：整页不做任何样式 / 参数设置面板（上一版的 8 套样式与 16 项参数已整块移除），版式由算法现算。`app.js` 用二分查找当前时间对应的歌词句（`indexAt`）：只找「时间戳 ≤ 当前播放时间」的最后一句，**第一句时间戳之前返回 -1**——例如《無能》首句在 9.96s，0:00–0:09 不显示任何歌词，只在舞台中央轻提示“♪ 前奏 · 歌词将在 0:10 出现”；拖回前奏或重播时当前句淡出、提示重新出现。`segment()` 按标点 / 空格分段并把长句均分成 2~4 个字一行；`LAYOUTS` 为 1~4 行的句子提供多套错落版式（左边缘、上边缘、字号 `--k`、倾角 `--r`），再叠一点由句序决定的稳定抖动，每句换一种排法。每行用 CSS 过渡延迟 `--d` 错峰入场（行间步长 0.16–0.4s，最晚一行也在 1 秒出头内出现）：`scale(1.34) + blur(14px) + opacity 0` → 正常，字号 = `--k × 舞台宽度的 1%`（`--u` 随窗口尺寸更新）。换句时旧 `.ly-phrase` 加 `.is-leaving` 缩小虚化退场，新句接替，同时 `moveScene()` 给 `.ly-camera` 和三个 `.ly-blob` 换一套取景（`SCENES`：位移 / 缩放 / 旋转），两秒多缓动过去。播放时用 `requestAnimationFrame` 每帧 `tick()` 比对时间戳；**从别的页面 SPA 切进歌词页时如果歌已经在播，初始化后立即启动 rAF 循环**（不等下一次 `play` 事件），连续采样验证“显示的句子 == 时间戳对应句”。
 
 **画面质感**：舞台固定在深色（#262624）——暖棕编织网格 + 网点、手绘涂鸦、三团绿色水彩色块，全部装在 `.ly-camera > .ly-drift` 里做慢速呼吸漂移；粉笔字由内联 SVG 滤镜 `#ly-chalk` 现算（`feTurbulence` + 两层 `feDisplacementMap` 做手绘抖动和粗糙边，`feColorMatrix` + `feComposite` 把噪声当蒙版抠出颗粒镂空，再叠一层模糊暗晕保证压在绿色块上也读得清）；色块毛边用 `#ly-blob-edge` 双层位移，涂鸦线条用 `#ly-wob` / `#ly-chalkline` / `#ly-brownline`。`.ly-tooth` 再盖一层全屏细网点，`.ly-vignette` 压暗四角。`prefers-reduced-motion` 下全局规则把动画时长压到近 0。
 
 **播放控制**：底部胶囊条（`.ly-play` 播放键、标题 / 时间、`[data-seek]` 进度条、上下首、播放页）全部复用全局播放内核：`[data-player-toggle]` 由 `body.is-playing` 切换 ▶ / ❚❚ 与 `aria-label`，`[data-seek]` 点击定位后经 `updateProgress()` 回调 `onLyricsTick`（即 `tick`）立刻重排到新句；播放时 `rAF` 循环 `tick` 推进进度与换句，暂停即停。
+
+**AI 翻译字幕（`app/services/translation.py`）**：
+
+- **入口与交互**：右上 `.ly-ai` 胶囊 = 语言下拉（中文 / English / 日本語 / 한국어；日文等歌词默认译入中文，中文歌词默认译入 English）+「AI 翻译」开关。第一次点按请求 `POST /api/lyrics/translate`；拿到译文后按钮变「隐藏译文」，再点可随时关 / 开字幕；切换语种若该语种未缓存会自动请求；上次选的语种记在 `localStorage`（`monet-lyrics-lang`）。译文作为字幕胶囊（`.ly-sub`：语种标签 + 译文）贴在当前句下方、控制条上方，随句子一起入场 / 退场；开关、换语种、翻译返回时由 `refreshTrans()` 立即补到当前句上。
+- **接口复用**：与「歌曲分析」共用同一套 OpenAI 兼容配置（页面「API 设置」或 `.env`）。没配置时点翻译不会报错退出，而是在歌词页内弹出 `.ly-ai-panel` 填 Base URL / 模型 / API Key（保存到本机 `data/ai_config.json`，Key 不回显），保存后自动开始翻译；Esc 先关面板、再按才退出歌词。
+- **翻译流程**：读取整首歌词 → `detect_language()` 判断语种 → **重复句（副歌 / 多时间戳展开的行）先去重**只送一次模型，每批最多 40 句 → 提示词要求只输出 `{"translations": [...]}`（`temperature 0.2`、超时 60s）→ `_parse_translations()` 去掉代码块后解析并**严格校验译文条数 = 输入句数**（不符或空行先重试一次，仍不符就报错）→ 按原文映射回每一句，相同原文译文一致。
+- **不编造**：与歌曲分析不同，翻译没有本地规则可降级——未配置接口返回 400 `not_configured`（前端弹配置面板），调用失败 / 行数不符返回 502 并显示错误提示，绝不凑一份假译文。
+- **缓存**：成功结果写入 SQLite `lyrics_translations(track_id, lang, engine, model, signature, result, created_at)`，主键 `(track_id, lang)`；`signature` 是去重后歌词文本的 SHA-1 指纹，歌词变化后旧译文自动失效；页面渲染时把该曲所有语种的有效缓存写进 `#monet-data` 的 `translations`，刷新后直接显示、不重复请求；演示曲不预置译文，需配置接口后点翻译生成。
 
 ### 6) 听歌报告（`app/services/analytics.py`）
 
@@ -212,10 +221,10 @@ monet-music/
 |---|---|
 | 使用 Python、完整工程项目 | FastAPI + SQLite + Jinja2 + 服务分层 + 测试 + 一键启动 |
 | 场景真实 | 个人日常听歌 + 本地曲库管理 + 听歌数据回顾 |
-| AI 模型/平台选型 | 歌曲分析：OpenAI 兼容 LLM 结构化输出 + 本地规则兜底；Pillow 取色算法配对比度拟合；讲清“为什么不用 AI 算数” |
+| AI 模型/平台选型 | 歌曲分析：OpenAI 兼容 LLM 结构化输出 + 本地规则兜底；歌词翻译：同一接口的等长 JSON 逐句翻译 + 行数校验 / 重试 + 缓存（不编造译文）；Pillow 取色算法配对比度拟合；讲清“为什么不用 AI 算数” |
 | 数据来源与合规 | 播放事件为演示生成（虚构、无个人信息）；演示曲《無能》为用户提供、仅作课程演示，版权归原作者；界面图标与默认封面由程序生成 |
 | 可本地运行 | `run.bat` 一键启动；断网/无 Key 正常演示 |
-| AIGC 声明 | 界面图标与默认封面为程序绘制；演示曲为真实音乐作品（非 AIGC）；歌曲分析在未配置 API 时使用本地规则，不调用任何大模型；文档/说明按“部分 AI 生成”标注 |
+| AIGC 声明 | 界面图标与默认封面为程序绘制；演示曲为真实音乐作品（非 AIGC）；歌曲分析在未配置 API 时使用本地规则，不调用任何大模型；歌词翻译只在用户配置并点击后调用大模型、界面标注“AI 翻译”，不预置任何译文；文档/说明按“部分 AI 生成”标注 |
 
 ## 已知边界（后续可做）
 
@@ -225,7 +234,8 @@ monet-music/
 - 应用没有登录与权限控制，设计为**本机单人使用**；不要直接暴露到公网。
 - 歌曲分析默认走本地规则；在页面「API 设置」或 `.env` 配置 OpenAI 兼容接口（Base URL / API Key / 模型）后由大模型解读，需按提供方文档确认模型名与网络，调用费用由提供方按 token 计费；模型可能出错或产生不准确解读，结果仅供参考，页面同时保留本地规则结果可对照；分析质量受歌词是否内嵌与元数据完整度影响（《無能》内嵌日文歌词 38 行、无流派标签）。
 - 演示播放记录为脚本生成的虚构数据（单曲 143 次、周 77 次），自己点播放或上传新歌后会继续变化。
-- 歌词只读取音频内嵌或同目录 `.lrc`，不联网搜索歌词；没有时间戳的歌词只能按每行约 4 秒估算、整句切换，不做逐字对时；日语 / 中文以外没有翻译字幕；动画版式由算法生成（按字数切行），不保证每句的断行都符合语义。演示曲《無能》内嵌 38 行日文 LRC，去掉开头两行署名后 36 句歌词参与动画。
+- 歌词只读取音频内嵌或同目录 `.lrc`，不联网搜索歌词；没有时间戳的歌词只能按每行约 4 秒估算、整句切换，不做逐字对时；动画版式由算法生成（按字数切行），不保证每句的断行都符合语义。演示曲《無能》内嵌 38 行日文 LRC，去掉开头两行署名后 36 句歌词参与动画。
+- AI 歌词翻译必须有可用的大模型接口：离线 / 无 Key 时只能看原文歌词，没有预置译文或本地机翻。译文质量取决于所选模型，机器翻译可能误译、漏译或语气不准，只作理解参考；长歌词按每批 40 句（去重后）分多次请求，耗时与费用随句数上升；译文缓存只存在本机 SQLite，`seed_demo.py` 重置数据时一并清空。
 
 ## 数据与声明
 

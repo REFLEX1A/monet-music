@@ -25,7 +25,7 @@ SHOTS = [
     ("library.png", "资料库 · 任意格式上传", "MP3 / FLAC / WAV / M4A / AIFF / WMA …", False),
     ("report.png", "听歌报告 · 本周回顾", "周聚合 · 环比 · 每日分布 · AI 小结", False),
     ("ai.png", "歌曲分析 · 接入 API 的歌曲解读", "元数据 + 内嵌歌词 · LLM + Pydantic 校验 · 本地规则兜底", True),
-    ("lyrics.png", "全屏动态歌词 · 粉笔字逐句入场", "点歌 / 点播放栏歌曲即入：整屏舞台（暗色网点底 + 手绘涂鸦 + 绿色色块 + 镜头缓推），切页不断播", True),
+    ("lyrics.png", "全屏动态歌词 · 严格跟歌同步", "点歌 / 点播放栏歌曲即入：整屏舞台（暗色网点底 + 手绘涂鸦 + 绿色色块 + 镜头缓推），前奏不提前出字、到点逐句入场，右上可开 AI 翻译字幕，切页不断播", True),
 ]
 
 BOARD_CSS = """
@@ -128,13 +128,13 @@ def build_board() -> str:
       <div class="b-kicker">DATA SCIENCE × AI · COURSE PROJECT</div>
       <div class="b-brand"><span class="b-mark" aria-hidden="true">一</span><h1 class="b-title">一<em> · 本地音乐播放器</em></h1></div>
       <div class="b-cn">一首歌，一种颜色</div>
-      <p class="b-desc">左侧玻璃侧栏 + 悬浮播放坞 · 支持上传任意格式音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / AIFF / APE / WMA …）· 主题强调色由专辑封面实时提取，并保证文字对比度 ≥ 4.5:1 · 点一下歌曲或播放栏里的歌曲就进入全屏动态歌词：按 LRC 时间戳逐句把歌词切成大字，粉笔质感逐行入场、镜头缓推；站内切换页面采用 SPA 导航，正在播的歌不中断 · 外观遵循 Apple HIG 语义色，明暗跟随系统</p>
+      <p class="b-desc">左侧玻璃侧栏 + 悬浮播放坞 · 支持上传任意格式音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / AIFF / APE / WMA …）· 主题强调色由专辑封面实时提取，并保证文字对比度 ≥ 4.5:1 · 点一下歌曲或播放栏里的歌曲就进入全屏动态歌词：按 LRC 时间戳严格同步、前奏不提前出字，每句切成大字粉笔质感逐行入场、镜头缓推，还能调 AI 把当前句译成中 / 英 / 日 / 韩字幕；站内切换页面采用 SPA 导航，正在播的歌不中断 · 外观遵循 Apple HIG 语义色，明暗跟随系统</p>
       <div class="b-badges">
         <span class="b-badge">Python · FastAPI</span>
         <span class="b-badge">SQLite 曲库与播放事件</span>
         <span class="b-badge">Pillow 封面取色 + 对比度保障</span>
         <span class="b-badge">任意格式上传 · 必要时 ffmpeg 转 FLAC</span>
-        <span class="b-badge">动态歌词 · LRC 时间戳 + 逐句粉笔动画</span>
+        <span class="b-badge">动态歌词 · LRC 严格同步 + AI 翻译字幕</span>
         <span class="b-badge">AI 歌曲分析 · LLM 结构化输出 + 本地规则兜底</span>
         <span class="b-badge">apple-design skill · Apple HIG</span>
       </div>
@@ -146,7 +146,7 @@ def build_board() -> str:
   </header>
   <section class="b-grid">{''.join(slots)}</section>
   <footer class="b-foot">
-    <span><b>一 0.8</b> · 首页 / 播放 / 歌词 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440px 实机截图</span>
+    <span><b>一 0.9</b> · 首页 / 播放 / 歌词 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440px 实机截图</span>
     <span>演示曲《無能》版权归原作者所有，仅作课程演示 · 界面截图为真实渲染</span>
   </footer>
 </div>

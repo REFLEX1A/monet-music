@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS track_analyses (
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+CREATE TABLE IF NOT EXISTS lyrics_translations (
+    track_id   INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    lang       TEXT NOT NULL,
+    engine     TEXT NOT NULL,
+    model      TEXT NOT NULL DEFAULT '',
+    signature  TEXT NOT NULL,
+    result     TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (track_id, lang)
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_time ON play_events(played_at);
 """
 

@@ -6,6 +6,14 @@
   "page": "lyrics",
   "track": {{ track|tojson }},
   "prevUrl": {{ prev_url|tojson }},
-  "nextUrl": {{ next_url|tojson }}
+  "nextUrl": {{ next_url|tojson }},
+  "langs": {{ langs|tojson }},
+  "sourceLang": {{ source_lang|tojson }},
+  "defaultLang": {{ default_lang|tojson }},
+  "translations": {{ translations|tojson }},
+  "aiEnabled": {{ ai_enabled|tojson }},
+  "aiBaseUrl": {{ ai_base_url|tojson }},
+  "aiModel": {{ ai_model|tojson }},
+  "aiHasKey": {{ ai_has_key|tojson }}
 }</script>
 {% endblock %}

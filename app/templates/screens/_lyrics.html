@@ -118,13 +118,54 @@
         {% endif %}
       </div>
 
+      {% if lyrics.lines %}
+      <!-- 前奏提示：第一句歌词的时间戳之前不显示歌词，这里轻提示一句 -->
+      <div class="ly-intro" data-ly-intro hidden></div>
+      {% endif %}
+
       <div class="ly-tooth" aria-hidden="true"></div>
       <div class="ly-vignette" aria-hidden="true"></div>
 
       <div class="ly-topbar">
         <a class="ly-back" href="/library" data-ly-back aria-label="退出歌词，返回上一页">{{ icon('arrow-left', 17) }}<span>退出歌词</span></a>
         <span class="ly-chip">{{ track.title }} · {{ lyrics_label }}</span>
+        {% if lyrics.lines %}
+        <div class="ly-ai" role="group" aria-label="AI 歌词翻译">
+          <label class="ly-lang-wrap">
+            <span class="visually-hidden">翻译成</span>
+            <select class="ly-lang" data-ly-lang>
+              {% for l in langs %}<option value="{{ l.code }}"{% if l.code == default_lang %} selected{% endif %}>{{ l.label }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="ly-trans" type="button" data-ly-translate aria-pressed="false" title="AI 翻译歌词并作为字幕显示">
+            {{ icon('translate', 16) }}<span data-ly-trans-label>AI 翻译</span>
+          </button>
+        </div>
+        {% endif %}
       </div>
+
+      {% if lyrics.lines %}
+      <!-- AI 翻译接口配置：与「歌曲分析」共用 data/ai_config.json，未配置时在歌词页内直接填写 -->
+      <div class="ly-ai-panel" data-ly-ai-panel hidden>
+        <form class="ly-ai-form" data-ly-ai-form novalidate>
+          <p class="ly-ai-title">先连接一个 AI 接口</p>
+          <p class="ly-ai-desc">AI 翻译与「歌曲分析」共用同一套 OpenAI 兼容接口，配置只保存在本机，API Key 不会回显。</p>
+          <label class="ly-ai-field"><span>Base URL</span>
+            <input type="url" data-ly-ai-base placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"></label>
+          <label class="ly-ai-field"><span>模型</span>
+            <input type="text" data-ly-ai-model placeholder="gpt-4o-mini" autocomplete="off" spellcheck="false"></label>
+          <label class="ly-ai-field"><span>API Key</span>
+            <input type="password" data-ly-ai-key placeholder="sk-..." autocomplete="off" spellcheck="false"></label>
+          <p class="ly-ai-msg" data-ly-ai-msg role="status"></p>
+          <div class="ly-ai-actions">
+            <button class="ly-ai-cancel" type="button" data-ly-ai-cancel>取消</button>
+            <button class="ly-ai-save" type="submit">保存并翻译</button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+
+      <div class="ly-toast" data-ly-toast role="status" hidden></div>
 
       <div class="ly-dock">
         <div class="ly-pill ly-pill--main">

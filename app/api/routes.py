@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from ..core import config
-from ..services import analytics, library, palette, song_analysis, uploads
+from ..services import analytics, library, palette, song_analysis, translation, uploads
 
 router = APIRouter()
 
@@ -24,6 +24,12 @@ class AIConfigIn(BaseModel):
     api_key: str = Field(default="", max_length=300)
     model: str = Field(default="", max_length=120)
     clear: bool = False
+
+
+class TranslateIn(BaseModel):
+    track_id: int
+    lang: str = Field(default="zh", max_length=8)
+    force: bool = False
 
 
 def _ai_config_public() -> dict:
@@ -122,6 +128,19 @@ def ai_analysis(track_id: int) -> dict:
     if not cached:
         raise HTTPException(status_code=404, detail="尚未分析")
     return cached
+
+
+@router.post("/lyrics/translate")
+def lyrics_translate(body: TranslateIn) -> dict:
+    """AI 翻译歌词：逐句译成目标语言并缓存；未配置接口 / 调用失败时如实报错，不编造译文。"""
+    track = library.get_track(body.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="track not found")
+    try:
+        return translation.translate(track, lang=body.lang, force=body.force)
+    except translation.TranslateError as exc:
+        status = 400 if exc.code in ("not_configured", "bad_lang", "no_lyrics") else 502
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
 
 
 @router.get("/ai/config")

@@ -650,9 +650,10 @@
     function indexAt(now) {
       if (!texts.length) return -1;
       if (!synced) return Math.min(texts.length - 1, Math.floor(Math.max(0, now) / LINE_SEC));
+      // 二分找「已经开始」的最后一句；第一句时间戳之前返回 -1（前奏阶段不显示歌词）
       let lo = 0;
       let hi = texts.length - 1;
-      let ans = 0;
+      let ans = -1;
       while (lo <= hi) {
         const mid = (lo + hi) >> 1;
         if (times[mid] <= now) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
@@ -736,7 +737,8 @@
       const rows = segment(texts[idx]);
       const table = LAYOUTS[Math.min(rows.length, 4)];
       const variant = table[idx % table.length];
-      const step = Math.min(0.95, Math.max(0.42, (end - start) * 0.3));
+      // 同一句的各行快速依次入场（最晚一行也在 1 秒出头内出现），保证跟唱词同步
+      const step = Math.min(0.4, Math.max(0.16, (end - start) * 0.1));
       const lead = Math.min(Math.max(0, start - now), 0.7);
       const el = document.createElement('div');
       el.className = 'ly-phrase';
@@ -761,6 +763,7 @@
         row.appendChild(word);
         el.appendChild(row);
       });
+      attachTrans(el, idx);
       return el;
     }
 
@@ -782,6 +785,277 @@
       moveScene(idx);
     }
 
+    // 前奏（第一句还没到）/ 拖回开头 / 重播：当前句淡出，不提前显示歌词
+    function hidePhrase() {
+      activeIdx = -1;
+      const old = phraseEl;
+      if (!old) return;
+      phraseEl = null;
+      old.classList.add('is-leaving');
+      setTimeout(() => old.remove(), 480);
+    }
+
+    // 前奏提示：第一句时间戳之前只在舞台中央轻提示一句
+    const introEl = $('[data-ly-intro]', lyRoot);
+    const firstTime = synced && times.length ? times[0] : 0;
+    if (introEl) introEl.textContent = `♪ 前奏 · 歌词将在 ${fmt(Math.round(firstTime))} 出现`;
+    function setIntro(on) {
+      if (!introEl || introEl.hidden === !on) return;
+      introEl.hidden = !on;
+    }
+
+    // ── AI 翻译：译文作为字幕跟在逐句歌词下方；按目标语言缓存在服务端（SQLite）──
+    const transBtn = $('[data-ly-translate]', lyRoot);
+    const transLabel = $('[data-ly-trans-label]', lyRoot);
+    const langSel = $('[data-ly-lang]', lyRoot);
+    const aiPanel = $('[data-ly-ai-panel]', lyRoot);
+    const aiForm = $('[data-ly-ai-form]', lyRoot);
+    const toastEl = $('[data-ly-toast]', lyRoot);
+    const transStore = {};   // lang -> { lang, langLabel, translations, model }
+    const savedPacks = cfg.translations && typeof cfg.translations === 'object' ? cfg.translations : {};
+    Object.keys(savedPacks).forEach((code) => {
+      const pack = savedPacks[code];
+      if (pack && Array.isArray(pack.translations) && pack.translations.length === texts.length) {
+        transStore[code] = pack;
+      }
+    });
+    let targetLang = (langSel && langSel.value) || cfg.defaultLang || 'zh';
+    let savedLang = '';
+    try { savedLang = localStorage.getItem('monet-lyrics-lang') || ''; } catch (err) { /* 隐私模式忽略 */ }
+    if (savedLang) {
+      const known = langSel
+        ? Array.from(langSel.options).some((o) => o.value === savedLang)
+        : Object.prototype.hasOwnProperty.call(transStore, savedLang);
+      if (known) targetLang = savedLang;
+    }
+    if (langSel) langSel.value = targetLang;
+    let showTrans = !!transStore[targetLang];
+    let transBusy = false;
+    let toastTimer = 0;
+
+    function transPack() {
+      return transStore[targetLang] || null;
+    }
+
+    function updateTransBtn() {
+      if (!transBtn) return;
+      const pack = transPack();
+      transBtn.classList.toggle('is-on', !!showTrans && !!pack);
+      transBtn.setAttribute('aria-pressed', showTrans ? 'true' : 'false');
+      transBtn.disabled = transBusy;
+      if (transLabel) {
+        transLabel.textContent = transBusy
+          ? '翻译中…'
+          : (showTrans && pack ? '隐藏译文' : (pack ? '显示译文' : 'AI 翻译'));
+      }
+    }
+
+    function transFor(idx) {
+      if (!showTrans) return '';
+      const pack = transPack();
+      if (!pack || !Array.isArray(pack.translations) || idx < 0 || idx >= texts.length) return '';
+      return String(pack.translations[idx] || '').trim();
+    }
+
+    function attachTrans(el, idx) {
+      const text = transFor(idx);
+      if (!text) return;
+      const pack = transPack();
+      const box = document.createElement('div');
+      box.className = 'ly-sub';
+      const tag = document.createElement('span');
+      tag.className = 'ly-sub-tag';
+      tag.textContent = (pack && (pack.langLabel || pack.lang)) || '';
+      const body = document.createElement('span');
+      body.className = 'ly-sub-text';
+      body.textContent = text;
+      box.append(tag, body);
+      el.appendChild(box);
+    }
+
+    // 当前已显示的句子在「开关译文 / 换语种 / 翻译返回」后立即补上或移除字幕（.ly-sub）
+    function refreshTrans() {
+      if (!phraseEl) return;
+      const old = $('.ly-sub', phraseEl);
+      const text = transFor(activeIdx);
+      if (!text) {
+        if (old) old.remove();
+        return;
+      }
+      const pack = transPack();
+      if (old) {
+        const tag = $('.ly-sub-tag', old);
+        const body = $('.ly-sub-text', old);
+        if (body) body.textContent = text;
+        if (tag) tag.textContent = (pack && (pack.langLabel || pack.lang)) || '';
+        return;
+      }
+      attachTrans(phraseEl, activeIdx);
+    }
+
+    function showToast(text) {
+      if (!toastEl) return;
+      toastEl.textContent = text;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4200);
+    }
+
+    function openAiPanel(message) {
+      if (!aiPanel) {
+        showToast(message || '请先到「歌曲分析」页配置 AI 接口');
+        return;
+      }
+      const msg = $('[data-ly-ai-msg]', aiPanel);
+      if (msg) msg.textContent = message || '';
+      const base = $('[data-ly-ai-base]', aiPanel);
+      const model = $('[data-ly-ai-model]', aiPanel);
+      const key = $('[data-ly-ai-key]', aiPanel);
+      if (base) base.value = cfg.aiBaseUrl || '';
+      if (model) model.value = cfg.aiModel || '';
+      if (key) {
+        key.value = '';
+        key.placeholder = cfg.aiHasKey ? '已保存，留空则保持原 Key' : 'sk-...';
+      }
+      aiPanel.hidden = false;
+      if (base && !base.value) base.focus();
+      else if (model && !model.value) model.focus();
+      else if (key) key.focus();
+    }
+
+    function closeAiPanel() {
+      if (aiPanel) aiPanel.hidden = true;
+    }
+
+    async function runTranslate(force) {
+      if (transBusy) return;
+      const lang = targetLang;
+      const pack = transStore[lang];
+      if (pack && !force) {
+        showTrans = true;
+        updateTransBtn();
+        refreshTrans();
+        return;
+      }
+      if (!cfg.aiEnabled) {
+        openAiPanel('AI 翻译需要使用大模型接口：填好下面的配置并保存，就会自动开始翻译。');
+        return;
+      }
+      transBusy = true;
+      updateTransBtn();
+      try {
+        const res = await fetch('/api/lyrics/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ track_id: cfg.track.id, lang, force: !!force }),
+          signal: sig,
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = payload && payload.detail;
+          const code = detail && typeof detail === 'object' ? detail.code : '';
+          const msg = detail && typeof detail === 'object'
+            ? detail.message
+            : (typeof detail === 'string' ? detail : `HTTP ${res.status}`);
+          if (code === 'not_configured') {
+            openAiPanel(msg);
+            return;
+          }
+          throw new Error(msg || `HTTP ${res.status}`);
+        }
+        if (!Array.isArray(payload.translations) || payload.translations.length !== texts.length) {
+          throw new Error('返回的译文行数与歌词不一致');
+        }
+        transStore[payload.lang] = {
+          lang: payload.lang,
+          langLabel: payload.langLabel || payload.lang,
+          translations: payload.translations,
+          model: payload.model || '',
+        };
+        if (targetLang === payload.lang) showTrans = true;
+        refreshTrans();
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        showToast(`AI 翻译失败：${err.message || '请稍后重试'}`);
+      } finally {
+        transBusy = false;
+        updateTransBtn();
+      }
+    }
+
+    if (transBtn) {
+      transBtn.addEventListener('click', () => {
+        if (transBusy) return;
+        if (transPack()) {
+          showTrans = !showTrans;
+          updateTransBtn();
+          refreshTrans();
+          return;
+        }
+        runTranslate(false);
+      }, { signal: sig });
+    }
+
+    if (langSel) {
+      langSel.addEventListener('change', () => {
+        targetLang = langSel.value;
+        try { localStorage.setItem('monet-lyrics-lang', targetLang); } catch (err) { /* 隐私模式忽略 */ }
+        const pack = transPack();
+        showTrans = !!pack;
+        updateTransBtn();
+        refreshTrans();
+        if (!pack) runTranslate(false);
+      }, { signal: sig });
+    }
+
+    if (aiForm && aiPanel) {
+      const aiMsg = $('[data-ly-ai-msg]', aiForm);
+      const saveBtn = $('.ly-ai-save', aiForm);
+      const cancelBtn = $('[data-ly-ai-cancel]', aiForm);
+      aiForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const base = (($('[data-ly-ai-base]', aiForm) || {}).value || '').trim();
+        const model = (($('[data-ly-ai-model]', aiForm) || {}).value || '').trim();
+        const key = (($('[data-ly-ai-key]', aiForm) || {}).value || '').trim();
+        if (!base || !model || (!key && !cfg.aiHasKey)) {
+          if (aiMsg) aiMsg.textContent = '请填写 Base URL、模型与 API Key。';
+          return;
+        }
+        if (saveBtn) saveBtn.disabled = true;
+        if (aiMsg) aiMsg.textContent = '正在保存…';
+        try {
+          const res = await fetch('/api/ai/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ base_url: base, model, api_key: key }),
+            signal: sig,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const info = await res.json();
+          cfg.aiEnabled = !!info.enabled;
+          cfg.aiBaseUrl = info.base_url || base;
+          cfg.aiModel = info.model || model;
+          cfg.aiHasKey = !!info.has_api_key;
+          if (!info.enabled) {
+            if (aiMsg) aiMsg.textContent = '保存后接口仍不完整，请检查填写内容。';
+            return;
+          }
+          if (aiMsg) aiMsg.textContent = '';
+          closeAiPanel();
+          runTranslate(true);
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          if (aiMsg) aiMsg.textContent = `保存失败（${err.message}）`;
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      }, { signal: sig });
+      if (cancelBtn) cancelBtn.addEventListener('click', closeAiPanel, { signal: sig });
+      aiPanel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAiPanel(); }
+      }, { signal: sig });
+    }
+
     // 舞台基准长度 → 字号单位（--k × --u）。全屏时舞台铺满视口：
     // 取 min(宽, 高 × 16/9)，超宽屏也不会把字放到顶出画面，竖屏则按宽度缩放
     function syncUnit() {
@@ -798,7 +1072,16 @@
       if (lyCur) lyCur.textContent = fmt(cur);
       if (lyDur && audio.duration && isFinite(audio.duration)) lyDur.textContent = fmt(audio.duration);
       if (lySeek) lySeek.setAttribute('aria-valuenow', String(Math.round(pct)));
-      if (texts.length) showPhrase(indexAt(cur), cur);
+      if (!texts.length) return;
+      const idx = indexAt(cur);
+      if (idx < 0) {
+        // 第一句时间戳之前：只显示前奏提示，歌词不提前出现
+        hidePhrase();
+        setIntro(true);
+      } else {
+        setIntro(false);
+        showPhrase(idx, cur);
+      }
     }
 
     let rafId = 0;
@@ -806,10 +1089,11 @@
       tick();
       if (!audio.paused) rafId = requestAnimationFrame(loop);
     }
-    audio.addEventListener('play', () => {
+    function startLoop() {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(loop);
-    }, { signal: sig });
+    }
+    audio.addEventListener('play', startLoop, { signal: sig });
     audio.addEventListener('pause', () => cancelAnimationFrame(rafId), { signal: sig });
 
     window.addEventListener('resize', syncUnit, { signal: sig });
@@ -818,11 +1102,17 @@
       ro.observe(stage);
       pageCleanups.push(() => ro.disconnect());
     }
-    pageCleanups.push(() => cancelAnimationFrame(rafId));
+    pageCleanups.push(() => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(toastTimer);
+    });
 
     syncUnit();
+    updateTransBtn();
     onLyricsTick = tick;
     tick();
+    // 进入歌词页时歌已经在播（从别的页面 SPA 切过来）：立即接上逐帧刷新
+    if (!audio.paused) startLoop();
   }
 
   // ── 全局监听（整页生命周期只绑一次；DOM 被 SPA 换掉也不受影响）──
@@ -936,10 +1226,12 @@
     });
   });
 
-  // ── 空格播放/暂停（输入框内不拦截）；Esc 退出全屏歌词 ──
+  // ── 空格播放/暂停（输入框内不拦截）；Esc 先关配置面板，再退出全屏歌词 ──
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && $('.screen.lyrics.is-stage')) {
       e.preventDefault();
+      const panel = $('[data-ly-ai-panel]:not([hidden])');
+      if (panel) { panel.hidden = true; return; }
       leaveLyrics();
       return;
     }
