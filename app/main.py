@@ -142,7 +142,7 @@ def player_context(track_id: int) -> dict | None:
 
 
 def lyrics_context(track_id: int | None = None) -> dict | None:
-    """歌词页：默认当前曲目，可指定 track_id；读取 LRC 时间戳、封面主题色与歌词样式预设。"""
+    """歌词页：默认当前曲目，可指定 track_id；读取带时间戳的歌词供动态歌词舞台逐句播放。"""
     track = library.get_track(track_id) if track_id is not None else None
     if track_id is not None and track is None:
         return None
@@ -150,14 +150,10 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         track = _now_playing() or (library.all_tracks() or [None])[0]
     data = lyrics.get_lyrics(track) if track else {"source": "none", "lines": [], "synced": False}
     prev_track, next_track = library.neighbors(track["id"]) if track else (None, None)
-    pal = palettes().get(track["slug"]) if track else None
-    tint = ((pal or {}).get("dark") or {}).get("accent-text") or "#ffffff"
     return {
         "track": track,
         "lyrics": data,
         "lyrics_label": LYRICS_SOURCE_LABEL.get(data["source"], "暂无歌词"),
-        "tint": tint,
-        "styles": lyrics.STYLES,
         "prev_track": prev_track,
         "next_track": next_track,
         "now_playing": track or _now_playing(),
@@ -235,7 +231,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.7.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

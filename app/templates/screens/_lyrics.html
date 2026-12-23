@@ -4,196 +4,165 @@
   <header class="page-head">
     <div>
       <p class="page-eyebrow">歌词</p>
-      <h1 class="page-title">歌词样式</h1>
+      <h1 class="page-title">动态歌词</h1>
     </div>
   </header>
   <section class="card lib-empty">
-    <p>曲库里还没有歌曲，上传一首歌后就能在这里看歌词。</p>
+    <p>曲库里还没有歌曲，上传一首歌后，点一下歌曲就能进入歌词动画。</p>
     <a class="btn btn--tinted" href="/library">{{ icon('upload', 17) }}<span>去上传音乐</span></a>
   </section>
 {% else %}
-  <header class="ly-head">
+  <header class="page-head ly-head">
     <div>
-      <p class="page-eyebrow">{{ track.artist }} · {{ track.album }}</p>
-      <h1 class="page-title">歌词样式</h1>
+      <p class="page-eyebrow">歌词 · {{ lyrics_label }}</p>
+      <h1 class="page-title">{{ track.title }}</h1>
     </div>
     <div class="head-actions">
-      <a class="btn btn--tinted btn--small" href="/player/{{ track.id }}">{{ icon('arrow-left', 15) }}<span>播放页</span></a>
+      <span class="pill-tag">{{ track.artist }} · {{ track.album }}</span>
+      <a class="btn btn--tinted btn--small" href="/player/{{ track.id }}">{{ icon('airplay', 15) }}<span>播放页</span></a>
     </div>
   </header>
 
-  <div class="ly-layout" data-lyrics-root>
-    <section class="ly-left" aria-label="歌词预览">
-      <div class="ly-stage" data-ly-stage data-synced="{{ 'true' if lyrics.synced else 'false' }}" style="--ly-tint: {{ tint }}">
-        <div class="ly-bg" style="background-image:url('{{ track.cover }}')" aria-hidden="true"></div>
-        <div class="ly-halo" aria-hidden="true"></div>
-        <div class="ly-grain" aria-hidden="true"></div>
+  <div class="ly-root" data-lyrics-root data-synced="{{ 'true' if lyrics.synced else 'false' }}" data-source="{{ lyrics.source }}">
+    <section class="ly-stage" data-ly-stage aria-label="动态歌词：{{ track.title }} - {{ track.artist }}">
+      <!-- 滤镜：粉笔字粗糙边 + 颗粒镂空、手绘线条抖动、绿色色块水彩毛边 -->
+      <svg class="ly-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+          <filter id="ly-chalk" x="-8%" y="-16%" width="116%" height="132%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.014 0.019" numOctaves="2" seed="5" result="wob"/>
+            <feDisplacementMap in="SourceGraphic" in2="wob" scale="10" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+            <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="2" seed="9" result="grain"/>
+            <feDisplacementMap in="rough" in2="grain" scale="3" xChannelSelector="R" yChannelSelector="G" result="fuzzy"/>
+            <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4.6 0 0 0 -1.42" result="mask"/>
+            <feComposite in="fuzzy" in2="mask" operator="in" result="chalk"/>
+            <feGaussianBlur in="chalk" stdDeviation="4.5" result="soft"/>
+            <feColorMatrix in="soft" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.72 0" result="halo"/>
+            <feMerge>
+              <feMergeNode in="halo"/>
+              <feMergeNode in="chalk"/>
+            </feMerge>
+          </filter>
+          <filter id="ly-wob" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.013 0.019" numOctaves="2" seed="11" result="wob"/>
+            <feDisplacementMap in="SourceGraphic" in2="wob" scale="15" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+          <filter id="ly-chalkline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.015 0.021" numOctaves="2" seed="7" result="wob"/>
+            <feDisplacementMap in="SourceGraphic" in2="wob" scale="11" xChannelSelector="R" yChannelSelector="G" result="a"/>
+            <feTurbulence type="fractalNoise" baseFrequency="0.48" numOctaves="2" seed="3" result="grain"/>
+            <feDisplacementMap in="a" in2="grain" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+          <filter id="ly-brownline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="17" result="wob"/>
+            <feDisplacementMap in="SourceGraphic" in2="wob" scale="18" xChannelSelector="R" yChannelSelector="G" result="a"/>
+            <feTurbulence type="fractalNoise" baseFrequency="0.42" numOctaves="2" seed="4" result="grain"/>
+            <feDisplacementMap in="a" in2="grain" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+          <filter id="ly-blob-edge" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.018 0.022" numOctaves="3" seed="5" result="n1"/>
+            <feDisplacementMap in="SourceGraphic" in2="n1" scale="30" xChannelSelector="R" yChannelSelector="G" result="d1"/>
+            <feTurbulence type="fractalNoise" baseFrequency="0.52" numOctaves="2" seed="9" result="n2"/>
+            <feDisplacementMap in="d1" in2="n2" scale="9" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+        </defs>
+      </svg>
 
-        <div class="ly-top">
-          <span class="ly-chip ly-chip--title">{{ track.title }} · {{ track.artist }}</span>
-          <div class="ly-top-right">
-            <span class="ly-chip ly-chip--ghost">{{ lyrics_label }}</span>
-            <span class="ly-chip ly-chip--ghost">{{ '逐行同步' if lyrics.synced else ('按行估算' if lyrics.lines else '无歌词') }}</span>
-            <button class="ly-stage-play" type="button" data-player-toggle aria-label="播放">
-              <span class="ic-play">{{ icon('play', 16) }}</span>
-              <span class="ic-pause">{{ icon('pause', 16) }}</span>
-            </button>
-          </div>
-        </div>
+      <div class="ly-camera" data-ly-camera aria-hidden="true">
+        <div class="ly-drift">
+          <div class="ly-base"></div>
+          <div class="ly-grid ly-grid--a"></div>
+          <div class="ly-grid ly-grid--b"></div>
+          <div class="ly-dots"></div>
 
-        <div class="ly-viewport" data-ly-viewport>
-          {% if lyrics.lines %}
-          <ol class="ly-lines" data-ly-lines>
-            {% for line in lyrics.lines %}
-            <li class="ly-line{{ ' is-seekable' if line.t is not none else '' }}" data-t="{{ '%.2f'|format(line.t) if line.t is not none else '' }}">
-              {%- if line.t is not none %}<span class="ly-line-t">{{ line.t|mmss }}</span>{% endif -%}
-              <span class="ly-line-text">{{ line.text }}</span>
-            </li>
-            {% endfor %}
-          </ol>
-          {% else %}
-          <div class="ly-empty">
-            <span class="ly-empty-ic">{{ icon('lyrics', 30) }}</span>
-            <strong>这首歌还没有歌词</strong>
-            <p>在音频里内嵌带时间戳的歌词（ID3 USLT / MP4 ©lyr / Vorbis LYRICS），或把同名 .lrc 文件放在音频旁边，刷新本页即可逐行同步。</p>
-          </div>
-          {% endif %}
-        </div>
+          <!-- 棕色底纹涂鸦：圆环、十字、弧线 -->
+          <svg class="ly-doodle ly-doodle--brown" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
+            <g fill="none" stroke="#9a7466" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-brownline)">
+              <circle cx="688" cy="248" r="176" stroke-width="26"/>
+              <circle cx="884" cy="408" r="146" stroke-width="23"/>
+              <path d="M468 288h88M512 244v88" stroke-width="22"/>
+              <path d="M556 176l40-32 40 32M596 144v78" stroke-width="18"/>
+              <path d="M24 566A240 240 0 0 1 262 326" stroke-width="24"/>
+              <path d="M318 92c28-24 58-24 82 0s54 24 82 0" stroke-width="18"/>
+              <path d="M822 92q34 28 70 0t70 0" stroke-width="16"/>
+              <path d="M118 168l152-60 72 130-152 60z" stroke-width="14" opacity="0.75"/>
+            </g>
+          </svg>
 
-        <div class="ly-bottom">
-          <span class="ly-time" data-ly-cur>0:00</span>
-          <div class="ly-progress" data-seek role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-            <div class="ly-fill" data-ly-fill></div>
+          <!-- 绿色水彩色块 -->
+          <div class="ly-blobs">
+            <span class="ly-blob ly-blob--1"><i></i></span>
+            <span class="ly-blob ly-blob--2"><i></i></span>
+            <span class="ly-blob ly-blob--3"><i></i></span>
           </div>
-          <span class="ly-time" data-ly-dur>{{ track.duration_sec|mmss }}</span>
+
+          <!-- 白色粉笔涂鸦：大圆弧、同心弧、勾号、白点 -->
+          <svg class="ly-doodle ly-doodle--chalk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
+            <g fill="none" stroke="#f3efe3" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-chalkline)">
+              <path d="M908 88A214 214 0 1 1 742 276" stroke-width="7"/>
+              <path d="M968 128A236 236 0 0 1 812 488" stroke-width="4" opacity="0.55"/>
+              <path d="M754 618A172 172 0 0 1 996 516" stroke-width="6.5"/>
+              <path d="M800 622A124 124 0 0 1 998 556" stroke-width="4.5" opacity="0.82"/>
+              <path d="M846 628A80 80 0 0 1 1000 592" stroke-width="3.4" opacity="0.62"/>
+              <path d="M906 334l20 46 28-58" stroke-width="6.5"/>
+              <path d="M944 212l18 42 24-52" stroke-width="5" opacity="0.72"/>
+              <path d="M-16 476Q190 368 408 468" stroke-width="7.5"/>
+              <path d="M38 544Q198 458 376 536" stroke-width="4.4" opacity="0.66"/>
+              <path d="M700 418l94 86M794 412l-92 94" stroke-width="7" opacity="0.8"/>
+            </g>
+            <g fill="#f5f1e5" filter="url(#ly-wob)">
+              <circle cx="92" cy="150" r="26"/>
+              <circle cx="68" cy="216" r="14"/>
+              <circle cx="860" cy="452" r="15"/>
+              <circle cx="238" cy="82" r="9" opacity="0.85"/>
+              <circle cx="634" cy="562" r="8" opacity="0.7"/>
+            </g>
+          </svg>
         </div>
       </div>
 
-      <div class="ly-styles">
-        <div class="ly-styles-head">
-          <h2>样式 <em>{{ styles|length }}</em></h2>
-          <p class="t-footnote t-secondary">点歌词跳到对应位置 · 样式与参数会记在本机</p>
+      <div class="ly-typo" data-ly-typo>
+        {% if not lyrics.lines %}
+        <div class="ly-empty">
+          <p class="ly-empty-title">这首歌还没有歌词</p>
+          <p class="ly-empty-text">在音频里内嵌带时间戳的歌词（ID3 USLT / MP4 ©lyr / Vorbis LYRICS），或把同名 .lrc 文件放在音频旁边，刷新本页就能跟着动画出现。</p>
         </div>
-        <div class="ly-style-grid" role="group" aria-label="歌词样式">
-          {% for p in styles %}
-          <button class="ly-style{{ ' is-active' if loop.first else '' }}" type="button"
-                  aria-pressed="{{ 'true' if loop.first else 'false' }}" data-ly-style="{{ p.id }}" title="{{ p.desc }}">
-            <span class="ly-style-thumb ly-thumb--{{ p.id }}" aria-hidden="true"><i>{{ p.glyph }}</i></span>
-            <span class="ly-style-name">{{ p.name }}</span>
+        {% endif %}
+      </div>
+
+      <div class="ly-tooth" aria-hidden="true"></div>
+      <div class="ly-vignette" aria-hidden="true"></div>
+
+      <div class="ly-dock">
+        <div class="ly-pill ly-pill--main">
+          <button class="ly-play" type="button" data-player-toggle aria-label="播放">
+            <span class="ic-play">{{ icon('play', 19) }}</span>
+            <span class="ic-pause">{{ icon('pause', 19) }}</span>
           </button>
-          {% endfor %}
+          <div class="ly-meter">
+            <div class="ly-meter-top">
+              <span class="ly-now">{{ track.title }}<i> · {{ track.artist }}</i></span>
+              <span class="ly-clock"><span data-ly-cur>0:00</span><i> / </i><span data-ly-dur>{{ track.duration_sec|mmss }}</span></span>
+            </div>
+            <div class="ly-progress" data-seek role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+              <div class="ly-fill" data-ly-fill></div>
+            </div>
+          </div>
+        </div>
+        <div class="ly-pill ly-pill--tools">
+          <a class="ly-tool" href="{{ prev_url }}" data-player-prev aria-label="上一首">{{ icon('prev', 16) }}</a>
+          <a class="ly-tool" href="/player/{{ track.id }}" aria-label="播放页" title="播放页">{{ icon('airplay', 16) }}</a>
+          <a class="ly-tool" href="{{ next_url }}" data-player-next aria-label="下一首">{{ icon('next', 16) }}</a>
         </div>
       </div>
     </section>
 
-    <aside class="ly-panel" aria-label="歌词样式设置">
-      <div class="ly-tabs" role="tablist" aria-label="设置分类">
-        <button class="ly-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="ly-pane-motion" data-ly-tab="motion">动画</button>
-        <button class="ly-tab" type="button" role="tab" aria-selected="false" aria-controls="ly-pane-bg" data-ly-tab="bg">背景</button>
-        <button class="ly-tab" type="button" role="tab" aria-selected="false" aria-controls="ly-pane-font" data-ly-tab="font">字体</button>
-        <button class="ly-tab" type="button" role="tab" aria-selected="false" aria-controls="ly-pane-sub" data-ly-tab="sub">字幕</button>
-        <button class="ly-reset" type="button" data-ly-reset>默认</button>
-      </div>
-
-      <div class="ly-pane" id="ly-pane-motion" role="tabpanel" data-ly-pane="motion">
-        <div class="ly-group">
-          <p class="ly-group-title">动效</p>
-          <div class="ly-row">
-            <span class="ly-row-label">歌词动效</span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="true" aria-label="歌词动效" data-ly-toggle="fx"><i></i></button>
-          </div>
-          <div class="ly-row">
-            <span class="ly-row-label">当前句放大<span class="ly-hint">突出正在唱的那一句</span></span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="true" aria-label="当前句放大" data-ly-toggle="emphasize"><i></i></button>
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-motion">动效强度</label><output data-ly-out="motion">1.00x</output></div>
-            <input class="ly-range" id="ly-motion" type="range" min="0.5" max="1.5" step="0.05" value="1" data-ly-range="motion">
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-dur">切换快慢</label><output data-ly-out="dur">0.45s</output></div>
-            <input class="ly-range" id="ly-dur" type="range" min="0.15" max="0.8" step="0.05" value="0.45" data-ly-range="dur">
-          </div>
-        </div>
-      </div>
-
-      <div class="ly-pane" id="ly-pane-bg" role="tabpanel" data-ly-pane="bg" hidden>
-        <div class="ly-group">
-          <p class="ly-group-title">封面背景</p>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-blur">背景模糊</label><output data-ly-out="blur">26px</output></div>
-            <input class="ly-range" id="ly-blur" type="range" min="8" max="48" step="1" value="26" data-ly-range="blur">
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-dim">背景明暗</label><output data-ly-out="dim">0.50</output></div>
-            <input class="ly-range" id="ly-dim" type="range" min="0.25" max="0.75" step="0.05" value="0.5" data-ly-range="dim">
-          </div>
-          <div class="ly-row">
-            <span class="ly-row-label">律动光晕<span class="ly-hint">播放时主题色在歌词背后缓慢呼吸</span></span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="true" aria-label="律动光晕" data-ly-toggle="halo"><i></i></button>
-          </div>
-          <div class="ly-row">
-            <span class="ly-row-label">颗粒纹理<span class="ly-hint">细网点叠层，接近印刷质感</span></span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="true" aria-label="颗粒纹理" data-ly-toggle="grain"><i></i></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ly-pane" id="ly-pane-font" role="tabpanel" data-ly-pane="font" hidden>
-        <div class="ly-group">
-          <p class="ly-group-title">字体</p>
-          <div class="ly-field">
-            <span class="ly-field-label">字体</span>
-            <div class="ly-seg" role="group" aria-label="字体" data-ly-seg="font">
-              <button type="button" aria-pressed="true" data-value="sans">系统</button>
-              <button type="button" aria-pressed="false" data-value="serif">宋体</button>
-              <button type="button" aria-pressed="false" data-value="mono">等宽</button>
-            </div>
-          </div>
-          <div class="ly-field">
-            <span class="ly-field-label">字重</span>
-            <div class="ly-seg" role="group" aria-label="字重" data-ly-seg="weight">
-              <button type="button" aria-pressed="false" data-value="500">常规</button>
-              <button type="button" aria-pressed="false" data-value="600">中粗</button>
-              <button type="button" aria-pressed="true" data-value="700">粗体</button>
-            </div>
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-size">字号</label><output data-ly-out="size">34px</output></div>
-            <input class="ly-range" id="ly-size" type="range" min="22" max="54" step="1" value="34" data-ly-range="size">
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-lead">行距</label><output data-ly-out="lead">1.55</output></div>
-            <input class="ly-range" id="ly-lead" type="range" min="1.2" max="2.2" step="0.05" value="1.55" data-ly-range="lead">
-          </div>
-        </div>
-      </div>
-
-      <div class="ly-pane" id="ly-pane-sub" role="tabpanel" data-ly-pane="sub" hidden>
-        <div class="ly-group">
-          <p class="ly-group-title">字幕</p>
-          <div class="ly-field">
-            <span class="ly-field-label">对齐</span>
-            <div class="ly-seg" role="group" aria-label="对齐" data-ly-seg="align">
-              <button type="button" aria-pressed="true" data-value="center">居中</button>
-              <button type="button" aria-pressed="false" data-value="left">左对齐</button>
-            </div>
-          </div>
-          <div class="ly-row">
-            <span class="ly-row-label">相邻歌词<span class="ly-hint">关闭后只显示当前句与下一句</span></span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="true" aria-label="相邻歌词" data-ly-toggle="neighbors"><i></i></button>
-          </div>
-          <div class="ly-row">
-            <span class="ly-row-label">显示时间码<span class="ly-hint">当前句前显示对应时间</span></span>
-            <button class="ly-switch" type="button" role="switch" aria-checked="false" aria-label="显示时间码" data-ly-toggle="times"><i></i></button>
-          </div>
-          <div class="ly-slider">
-            <div class="ly-slider-head"><label for="ly-offset">歌词偏移</label><output data-ly-out="offset">0.00s</output></div>
-            <input class="ly-range" id="ly-offset" type="range" min="-0.5" max="0.5" step="0.05" value="0" data-ly-range="offset">
-          </div>
-        </div>
-      </div>
-    </aside>
+    {% if lyrics.lines %}
+    <ol class="ly-source" data-ly-source hidden>
+      {% for line in lyrics.lines %}
+      <li data-t="{{ '%.3f'|format(line.t) if line.t is not none else '' }}">{{ line.text }}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
   </div>
 {% endif %}
 </div>

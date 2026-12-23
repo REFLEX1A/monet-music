@@ -20,7 +20,7 @@
       </div>
       <div class="recent-row">
         {% for t in recent %}
-        <a class="album-card" href="/player/{{ t.id }}">
+        <a class="album-card" href="/lyrics/{{ t.id }}">
           <div class="album-art" style="background-image:url('{{ t.cover }}')">
             <span class="play-badge" aria-hidden="true">{{ icon('play', 15) }}</span>
           </div>
@@ -37,7 +37,7 @@
       <div class="card list-card">
         {% for item in recommended %}
         {% set t = item.track %}
-        <a class="track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+        <a class="track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/lyrics/{{ t.id }}" data-track-id="{{ t.id }}">
           <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
           <span class="track-main">
             <span class="track-title">{{ t.title }}</span>
@@ -53,7 +53,7 @@
 
     <aside class="home-side">
       {% if now_playing %}
-      <a class="card now-card" href="/player/{{ now_playing.id }}">
+      <a class="card now-card" href="/lyrics/{{ now_playing.id }}">
         <span class="now-cover" style="background-image:url('{{ now_playing.cover }}')"></span>
         <span class="now-main">
           <small>正在播放</small>

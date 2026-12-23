@@ -1,4 +1,4 @@
-"""歌词服务：读取带时间戳的歌词（内嵌 LRC 或同目录 .lrc），供「歌词」页逐行同步。
+"""歌词服务：读取带时间戳的歌词（内嵌 LRC 或同目录 .lrc），供动态歌词页逐句同步。
 
 - 内嵌歌词容器与 song_analysis 一致：ID3 USLT（MP3 / WAV / AIFF …）、MP4 ©lyr、
   Vorbis LYRICS（FLAC / OGG / Opus）、ASF WM/Lyrics；
@@ -21,18 +21,10 @@ MAX_LINES = 300
 # [00:09.960] / [00:09:96] / [01:02]
 _LRC_TIME = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
 _META_TAG = re.compile(r"^\[[a-zA-Z#]+:.*\]$")
-
-# 歌词样式预设（歌词页「样式」网格；外观由 desktop.css 的 [data-style="…"] 规则实现）
-STYLES: list[dict] = [
-    {"id": "liuguang", "name": "流光", "glyph": "光", "desc": "默认：当前句高亮，带柔和光晕，其余歌词退到后方"},
-    {"id": "yingse", "name": "映色", "glyph": "色", "desc": "当前句取封面主题色，随每首歌的封面变化"},
-    {"id": "dazi", "name": "大字", "glyph": "大", "desc": "当前句放大加粗，适合投影或远距离观看"},
-    {"id": "fuguang", "name": "浮光", "glyph": "浮", "desc": "当前句上浮，其余歌词轻微虚化，像景深"},
-    {"id": "mowen", "name": "墨文", "glyph": "墨", "desc": "衬线字体与舒展字距，留白更多"},
-    {"id": "huaji", "name": "划记", "glyph": "记", "desc": "当前句铺一层强调色底，像荧光记号笔"},
-    {"id": "yuye", "name": "雨夜", "glyph": "夜", "desc": "细字宽距、低饱和，安静的夜间氛围"},
-    {"id": "jijian", "name": "极简", "glyph": "简", "desc": "等宽字体，只显示当前句与下一句"},
-]
+# 有些 LRC 把「作词 : xxx」「作曲 : xxx」也写成带时间戳的行，这些不是歌词，跳过
+_CREDIT_LINE = re.compile(
+    r"^(作词|作詞|作曲|编曲|編曲|填词|填詞|词|詞|曲|制作人|製作人|监制|監製|出品|混音|母带|母帶|录音|錄音|吉他|贝斯|鼓|键盘|和声|和聲|演唱|原唱)\s*[:：]"
+)
 
 
 def _audio_path(track: dict) -> Path | None:
@@ -126,7 +118,7 @@ def parse_lrc(text: str) -> dict:
             pos = m.end()
         if times:
             content = _LRC_TIME.sub("", line[pos:]).strip()
-            if content:
+            if content and not _CREDIT_LINE.match(content):
                 timed.extend((t, content) for t in times)
             # 空文本的时间戳是间奏占位，跳过
             continue

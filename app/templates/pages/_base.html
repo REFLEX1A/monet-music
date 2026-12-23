@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="一：本地桌面音乐播放器，随封面变化的主题色 + 任意格式音乐上传 + 歌词同步与样式 + AI 歌曲分析（《数据科学与人工智能》结课作品）">
+  <meta name="description" content="一：本地桌面音乐播放器，随封面变化的主题色 + 任意格式音乐上传 + 动态歌词动画 + AI 歌曲分析（《数据科学与人工智能》结课作品）">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -30,8 +30,7 @@
     <nav class="nav" aria-label="主导航">
       <span class="nav-label">聆听</span>
       <a class="nav-item" href="/"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon('home', 19) }}<span>现在就听</span></a>
-      <a class="nav-item" href="/library"{% if path.startswith('/library') or path.startswith('/player') %} aria-current="page"{% endif %}>{{ icon('library', 19) }}<span>资料库</span></a>
-      <a class="nav-item" href="/lyrics"{% if path.startswith('/lyrics') %} aria-current="page"{% endif %}>{{ icon('lyrics', 19) }}<span>歌词</span></a>
+      <a class="nav-item" href="/library"{% if path.startswith('/library') or path.startswith('/player') or path.startswith('/lyrics') %} aria-current="page"{% endif %}>{{ icon('library', 19) }}<span>资料库</span></a>
       <span class="nav-label">发现</span>
       <a class="nav-item" href="/ai"{% if path.startswith('/ai') %} aria-current="page"{% endif %}>{{ icon('wave', 19) }}<span>歌曲分析</span></a>
       <a class="nav-item" href="/report"{% if path.startswith('/report') %} aria-current="page"{% endif %}>{{ icon('report', 19) }}<span>听歌报告</span></a>

@@ -213,12 +213,13 @@ def test_lrc_parse_and_demo_lyrics_sync():
     """LRC 解析：多时间戳展开、元数据标签跳过、间奏空行丢弃；演示曲读到内嵌同步歌词。"""
     parsed = lyrics.parse_lrc(
         "[ti:测试]\n[ar:某人]\n[00:01.50]第一句\n[00:05.000][00:10.25]副歌\n[00:08.00]\n"
-        "[00:12:5]冒号毫秒\n"
+        "[00:12:5]冒号毫秒\n[00:00.20]作词 : 署名\n[00:00.80]编曲 : 署名\n"
     )
     assert parsed["synced"] is True
     texts = [line["text"] for line in parsed["lines"]]
     assert texts.count("副歌") == 2
     assert "测试" not in texts and "某人" not in texts
+    assert "作词 : 署名" not in texts and "编曲 : 署名" not in texts  # 带时间戳的署名行也跳过
     assert [line["t"] for line in parsed["lines"]] == [1.5, 5.0, 10.25, 12.5]
 
     plain = lyrics.parse_lrc("没有时间戳的第一行\n\n第二行")
@@ -234,6 +235,9 @@ def test_lrc_parse_and_demo_lyrics_sync():
     assert "夢を見たんだよ" in [line["text"] for line in got["lines"]]
     first_sung = next(line for line in got["lines"] if line["text"] == "夢を見たんだよ")
     assert 9.5 < first_sung["t"] < 10.5
+    # 演示曲内嵌 LRC 开头两行是「作词 / 作曲 : 高橋國光」署名，不算歌词：第一句就是第一句唱词
+    assert got["lines"][0]["text"] == "夢を見たんだよ"
+    assert not any("作词" in line["text"] or "作曲" in line["text"] for line in got["lines"])
 
 
 def test_pages_and_api_smoke():
@@ -250,18 +254,29 @@ def test_pages_and_api_smoke():
         player = client.get("/player/1")
         assert player.status_code == 200
         assert "無能" in player.text and "theme-wu-neng" in player.text
-        assert "封面取色" not in player.text and "看歌词" in player.text
+        assert "封面取色" not in player.text and "看歌词" not in player.text
 
         for path, marker in [("/library", "资料库"), ("/report", "本周回顾"), ("/ai", "歌曲分析")]:
             res = client.get(path)
             assert res.status_code == 200 and marker in res.text
 
-        lyrics_page = client.get("/lyrics")
+        # 歌词页入口只保留「单击歌曲」：首页与资料库的歌曲都指向 /lyrics/{id}，侧栏不再有歌词导航
+        assert 'href="/lyrics/1"' in home.text
+        library_html = client.get("/library").text
+        assert 'href="/lyrics/1"' in library_html
+        assert 'href="/player/1" data-track-id' not in library_html and 'href="/player/1" data-track-id' not in home.text
+        assert 'class="nav-item" href="/lyrics"' not in library_html
+
+        lyrics_page = client.get("/lyrics/1")
         assert lyrics_page.status_code == 200
-        assert "歌词样式" in lyrics_page.text and "data-lyrics-root" in lyrics_page.text
-        assert "data-ly-style=" in lyrics_page.text and "夢を見たんだよ" in lyrics_page.text
         assert "歌词 · 無能" in lyrics_page.text
-        assert client.get("/lyrics/1").status_code == 200
+        # 动态歌词动画舞台 + 隐藏的逐句歌词数据；歌词设置界面（样式网格 / 参数面板）已移除
+        assert "data-lyrics-root" in lyrics_page.text and "data-ly-stage" in lyrics_page.text
+        assert "data-ly-source" in lyrics_page.text and "夢を見たんだよ" in lyrics_page.text
+        assert "ly-doodle" in lyrics_page.text and "ly-blob" in lyrics_page.text
+        assert "ly-style-grid" not in lyrics_page.text and "data-ly-panel" not in lyrics_page.text
+        assert "歌词样式" not in lyrics_page.text and "data-ly-range" not in lyrics_page.text
+        assert client.get("/lyrics").status_code == 200
         assert client.get("/lyrics/9999").status_code == 404
 
         analysis_page = client.get("/ai?track_id=1")

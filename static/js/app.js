@@ -508,171 +508,177 @@
     } catch (err) { /* ignore */ }
   }
 
-  // ── 歌词页：LRC 逐行同步 + 样式 / 动效设置（localStorage 记忆） ──
+  // ── 歌词页：动态歌词动画 ──
+  // 每句歌词切成 2~4 行大字，按时间逐行以「由大到小 + 去模糊」入场；换句时旧句缩小虚化退场，
+  // 镜头与绿色色块同时换一套取景（SCENES）；播放/暂停沿用全局 [data-player-toggle]，进度条沿用 [data-seek]。
   const lyRoot = $('[data-lyrics-root]');
   if (lyRoot) {
     const stage = $('[data-ly-stage]', lyRoot);
-    const viewport = $('[data-ly-viewport]', lyRoot);
-    const linesBox = $('[data-ly-lines]', lyRoot);
-    const lineEls = linesBox ? $$('.ly-line', linesBox) : [];
+    const camera = $('[data-ly-camera]', lyRoot);
+    const typo = $('[data-ly-typo]', lyRoot);
+    const source = $('[data-ly-source]', lyRoot);
     const lyFill = $('[data-ly-fill]', lyRoot);
     const lyCur = $('[data-ly-cur]', lyRoot);
     const lyDur = $('[data-ly-dur]', lyRoot);
     const lySeek = $('.ly-progress', lyRoot);
-    const synced = !!(cfg.lyrics && cfg.lyrics.synced) && lineEls.some((el) => el.dataset.t !== '');
+    const blobs = $$('.ly-blob', lyRoot);
+
+    const lineEls = source ? $$('li', source) : [];
+    const texts = lineEls.map((el) => (el.textContent || '').trim());
     const times = lineEls.map((el) => (el.dataset.t === '' ? null : Number(el.dataset.t)));
-    const styleIds = $$('[data-ly-style]', lyRoot).map((el) => el.dataset.lyStyle);
+    const synced = lyRoot.dataset.synced === 'true' && lineEls.some((el) => el.dataset.t !== '');
 
-    const DEFAULTS = {
-      style: styleIds[0] || 'liuguang',
-      fx: true, emphasize: true, motion: 1, dur: 0.45,
-      blur: 26, dim: 0.5, halo: true, grain: true,
-      font: 'sans', size: 34, weight: 700, lead: 1.55,
-      align: 'center', offset: 0, neighbors: true, times: false,
-    };
-    const RANGES = {
-      motion: [0.5, 1.5], dur: [0.15, 0.8], blur: [8, 48], dim: [0.25, 0.75],
-      size: [22, 54], lead: [1.2, 2.2], offset: [-0.5, 0.5],
-    };
-    const FMT = {
-      motion: (v) => `${Number(v).toFixed(2)}x`,
-      dur: (v) => `${Number(v).toFixed(2)}s`,
-      blur: (v) => `${Math.round(v)}px`,
-      dim: (v) => Number(v).toFixed(2),
-      size: (v) => `${Math.round(v)}px`,
-      lead: (v) => Number(v).toFixed(2),
-      offset: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}s`,
-    };
-    const LS_KEY = 'monet-lyrics-v1';
+    const LINE_SEC = 4;   // 没有时间戳的纯文本歌词：每行约 4 秒
+    const HOLD_LAST = 6;  // 最后一句至少停留 6 秒
 
-    function normalize(raw) {
-      const next = { ...DEFAULTS };
-      if (!raw || typeof raw !== 'object') return next;
-      Object.keys(DEFAULTS).forEach((key) => {
-        const def = DEFAULTS[key];
-        const val = raw[key];
-        if (typeof def === 'boolean') {
-          if (typeof val === 'boolean') next[key] = val;
-        } else if (typeof def === 'number') {
-          if (val !== null && val !== '' && isFinite(Number(val))) next[key] = Number(val);
-        } else if (typeof val === 'string') {
-          next[key] = val;
-        }
-      });
-      Object.entries(RANGES).forEach(([key, [lo, hi]]) => {
-        next[key] = Math.min(hi, Math.max(lo, next[key]));
-      });
-      if (!styleIds.includes(next.style)) next.style = DEFAULTS.style;
-      if (!['sans', 'serif', 'mono'].includes(next.font)) next.font = DEFAULTS.font;
-      if (!['center', 'left'].includes(next.align)) next.align = DEFAULTS.align;
-      if (![500, 600, 700].includes(Number(next.weight))) next.weight = DEFAULTS.weight;
-      return next;
+    // 每句的 [开始, 结束] 秒数
+    function spanOf(i) {
+      const start = synced ? times[i] : i * LINE_SEC;
+      let end;
+      if (i + 1 < texts.length) end = synced ? times[i + 1] : (i + 1) * LINE_SEC;
+      else end = Math.max(start + HOLD_LAST, currentDuration() || 0);
+      return [start, Math.max(end, start + 0.8)];
     }
 
-    let state = DEFAULTS;
-    try {
-      state = normalize(JSON.parse(localStorage.getItem(LS_KEY) || 'null'));
-    } catch (err) {
-      state = { ...DEFAULTS };
+    function indexAt(now) {
+      if (!texts.length) return -1;
+      if (!synced) return Math.min(texts.length - 1, Math.floor(Math.max(0, now) / LINE_SEC));
+      let lo = 0;
+      let hi = texts.length - 1;
+      let ans = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (times[mid] <= now) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+      return ans;
     }
 
-    function saveState() {
-      try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (err) { /* 隐私模式忽略 */ }
+    // 把一句歌词切成排版行：按标点/空格分段，过长的段再均分成 2~3 行（每行不超过 4 个字）
+    const SPLIT = /[\s，。、！？；：,.!?;:…—–\-~·/|]+/;
+    function segment(text) {
+      const rows = [];
+      String(text).split(SPLIT).filter(Boolean).forEach((part) => {
+        const chars = Array.from(part);
+        const n = chars.length;
+        if (n <= 4) { rows.push(part); return; }
+        const k = Math.min(3, Math.ceil(n / 4));
+        const size = Math.ceil(n / k);
+        for (let p = 0; p < n; p += size) rows.push(chars.slice(p, p + size).join(''));
+      });
+      return rows.length ? rows.slice(0, 4) : [String(text)];
     }
 
-    let activeTab = 'motion';
+    // 行布局：x=左边缘（舞台宽度的 %），y=上边缘（舞台高度的 %），k=字号（舞台宽度的 %），r=倾角
+    const LAYOUTS = {
+      1: [
+        [{ x: 16, y: 16, k: 18, r: -2.5 }],
+        [{ x: 10, y: 18, k: 17, r: 2 }],
+        [{ x: 22, y: 14, k: 19, r: -1.5 }],
+      ],
+      2: [
+        [{ x: 36, y: 4, k: 15, r: -2.5 }, { x: 5, y: 34, k: 17, r: 1.5 }],
+        [{ x: 6, y: 5, k: 15, r: 2 }, { x: 24, y: 35, k: 16.5, r: -1.5 }],
+        [{ x: 28, y: 4, k: 16, r: 1.5 }, { x: 8, y: 36, k: 16, r: -2 }],
+      ],
+      3: [
+        [{ x: 6, y: 2.5, k: 13, r: -2 }, { x: 24, y: 26, k: 13.5, r: 1.5 }, { x: 3, y: 50, k: 14.5, r: -1.5 }],
+        [{ x: 24, y: 2.5, k: 13, r: 2 }, { x: 8, y: 26.5, k: 14, r: -1.5 }, { x: 20, y: 50, k: 14, r: 1.5 }],
+        [{ x: 10, y: 3, k: 14, r: 1.5 }, { x: 2, y: 27, k: 14.5, r: -2 }, { x: 16, y: 51, k: 13.5, r: 1.5 }],
+      ],
+      4: [
+        [{ x: 34, y: 0.5, k: 10, r: -1.5 }, { x: 5, y: 19.5, k: 10.5, r: 1.5 }, { x: 20, y: 38.5, k: 11, r: -1.5 }, { x: 4, y: 57.5, k: 11, r: 1.5 }],
+        [{ x: 6, y: 0.5, k: 10.5, r: 1.5 }, { x: 26, y: 19.5, k: 10.5, r: -1.5 }, { x: 10, y: 38.5, k: 11, r: 1.5 }, { x: 28, y: 57.5, k: 10.5, r: -1.5 }],
+      ],
+    };
 
-    function syncControls() {
-      $$('[data-ly-toggle]', lyRoot).forEach((el) => el.setAttribute('aria-checked', String(!!state[el.dataset.lyToggle])));
-      $$('[data-ly-range]', lyRoot).forEach((el) => {
-        const key = el.dataset.lyRange;
-        const val = state[key];
-        if (document.activeElement !== el) el.value = String(val);
-        const min = Number(el.min);
-        const max = Number(el.max);
-        const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
-        el.style.setProperty('--p', `${Math.min(100, Math.max(0, pct)).toFixed(1)}%`);
-        const out = $(`[data-ly-out="${key}"]`, lyRoot);
-        if (out) out.textContent = FMT[key] ? FMT[key](val) : String(val);
+    // 每句换一套取景：cam = [x%, y%, 缩放, 旋转°]，blobs = 三个色块的 [x%, y%, 缩放]
+    const SCENES = [
+      { cam: [1.4, -0.8, 1.05, -0.7], blobs: [[-6, 8, 1.02], [10, -4, 1.06], [-4, 10, 0.94]] },
+      { cam: [-1.8, 1.2, 1.11, 0.8], blobs: [[12, 10, 1.1], [-8, 6, 0.92], [6, -10, 1.04]] },
+      { cam: [1.0, 1.6, 1.08, 1.1], blobs: [[-12, -4, 0.95], [6, 12, 1.14], [12, 6, 1]] },
+      { cam: [-1.4, -1.4, 1.14, -0.9], blobs: [[6, -12, 1.08], [14, 6, 1], [-10, -2, 0.9]] },
+      { cam: [2.0, -0.4, 1.04, 0.6], blobs: [[-10, 12, 1.02], [-2, -10, 0.96], [14, 8, 1.12]] },
+      { cam: [-1.0, 1.0, 1.1, -0.6], blobs: [[14, -6, 0.9], [-12, 8, 1.1], [2, 10, 1.02]] },
+    ];
+
+    let sceneIdx = -1;
+    function moveScene(i) {
+      if (i === sceneIdx) return;
+      sceneIdx = i;
+      const v = SCENES[i % SCENES.length];
+      if (camera) {
+        camera.style.transform =
+          `translate3d(${v.cam[0]}%, ${v.cam[1]}%, 0) scale(${v.cam[2]}) rotate(${v.cam[3]}deg)`;
+      }
+      blobs.forEach((b, k) => {
+        const t = v.blobs[k % v.blobs.length];
+        b.style.setProperty('--tx', String(t[0]));
+        b.style.setProperty('--ty', String(t[1]));
+        b.style.setProperty('--ts', String(t[2]));
       });
-      $$('[data-ly-seg]', lyRoot).forEach((seg) => {
-        const key = seg.dataset.lySeg;
-        $$('button', seg).forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.value === String(state[key]))));
+    }
+
+    // 稳定伪随机（同一句每次打开都排得一样）
+    function jitter(a, b, c) {
+      const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+      return (s - Math.floor(s)) * 2 - 1;
+    }
+
+    function buildPhrase(idx, now) {
+      const [start, end] = spanOf(idx);
+      const rows = segment(texts[idx]);
+      const table = LAYOUTS[Math.min(rows.length, 4)];
+      const variant = table[idx % table.length];
+      const step = Math.min(0.95, Math.max(0.42, (end - start) * 0.3));
+      const lead = Math.min(Math.max(0, start - now), 0.7);
+      const el = document.createElement('div');
+      el.className = 'ly-phrase';
+      el.dataset.phrase = String(idx);
+      rows.forEach((line, i) => {
+        const base = variant[i % variant.length];
+        const len = Math.max(1, Array.from(line).length);
+        const x = Math.min(80, Math.max(2, base.x + jitter(idx, i, 1) * 3.2));
+        const y = Math.max(1, base.y + jitter(idx, i, 2) * 1.8);
+        const k = Math.max(5, Math.min(base.k, (96 - x) / (len * 1.08)));
+        const r = base.r + jitter(idx, i, 3) * 1.1;
+        const row = document.createElement('div');
+        row.className = 'ly-row';
+        row.style.left = `${x.toFixed(2)}%`;
+        row.style.top = `${y.toFixed(2)}%`;
+        row.style.setProperty('--k', k.toFixed(2));
+        row.style.setProperty('--r', `${r.toFixed(2)}deg`);
+        row.style.setProperty('--d', `${(lead + i * step).toFixed(2)}s`);
+        const word = document.createElement('span');
+        word.className = 'ly-word';
+        word.textContent = line;
+        row.appendChild(word);
+        el.appendChild(row);
       });
-      $$('[data-ly-style]', lyRoot).forEach((btn) => {
-        const on = btn.dataset.lyStyle === state.style;
-        btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
-      $$('[data-ly-tab]', lyRoot).forEach((tab) => {
-        const on = tab.dataset.lyTab === activeTab;
-        tab.classList.toggle('is-active', on);
-        tab.setAttribute('aria-selected', String(on));
-      });
-      $$('[data-ly-pane]', lyRoot).forEach((pane) => {
-        pane.hidden = pane.dataset.lyPane !== activeTab;
-      });
+      return el;
     }
 
     let activeIdx = -2;
+    let phraseEl = null;
 
-    function recenter() {
-      if (!linesBox || !viewport || activeIdx < 0 || !lineEls[activeIdx]) return;
-      const el = lineEls[activeIdx];
-      const target = viewport.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
-      linesBox.style.transform = `translate3d(0, ${Math.round(target)}px, 0)`;
-    }
-
-    function applyState() {
-      if (stage) {
-        stage.dataset.style = state.style;
-        stage.dataset.fx = state.fx ? 'on' : 'off';
-        stage.dataset.emphasize = state.emphasize ? 'on' : 'off';
-        stage.dataset.halo = state.halo ? 'on' : 'off';
-        stage.dataset.grain = state.grain ? 'on' : 'off';
-        stage.dataset.font = state.font;
-        stage.dataset.weight = String(state.weight);
-        stage.dataset.align = state.align;
-        stage.dataset.neighbors = state.neighbors ? 'on' : 'off';
-        stage.dataset.times = state.times ? 'on' : 'off';
-        stage.style.setProperty('--ly-motion', String(state.motion));
-        stage.style.setProperty('--ly-dur', `${state.dur}s`);
-        stage.style.setProperty('--ly-blur', `${state.blur}px`);
-        stage.style.setProperty('--ly-dim', String(state.dim));
-        stage.style.setProperty('--ly-size', `${state.size}px`);
-        stage.style.setProperty('--ly-lead', String(state.lead));
-      }
-      syncControls();
-      recenter();
-    }
-
-    const LINE_SEC = 4; // 没有时间戳的纯文本歌词：按每行约 4 秒估算推进
-
-    function indexAt(now) {
-      if (!lineEls.length) return -1;
-      const t = (Number(now) || 0) + state.offset;
-      if (synced) {
-        let lo = 0;
-        let hi = lineEls.length - 1;
-        let ans = 0;
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1;
-          if (times[mid] <= t) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
-        }
-        return ans;
-      }
-      return Math.min(lineEls.length - 1, Math.floor(Math.max(0, t) / LINE_SEC));
-    }
-
-    function setActive(idx) {
-      if (idx === activeIdx) return;
+    function showPhrase(idx, now) {
+      if (idx === activeIdx || idx < 0 || idx >= texts.length) return;
       activeIdx = idx;
-      lineEls.forEach((el, i) => {
-        el.classList.toggle('is-active', i === idx);
-        el.classList.toggle('is-next', i === idx + 1);
-        el.classList.toggle('is-past', i < idx);
-      });
-      recenter();
+      const next = buildPhrase(idx, now);
+      typo.appendChild(next);
+      const old = phraseEl;
+      phraseEl = next;
+      requestAnimationFrame(() => next.classList.add('is-in'));
+      if (old && old !== next) {
+        old.classList.add('is-leaving');
+        setTimeout(() => old.remove(), 480);
+      }
+      moveScene(idx);
+    }
+
+    // 舞台宽度 → 字号单位（--k × --u）
+    function syncUnit() {
+      if (!stage || !stage.clientWidth) return;
+      stage.style.setProperty('--u', `${(stage.clientWidth / 100).toFixed(3)}px`);
     }
 
     function tick() {
@@ -683,7 +689,7 @@
       if (lyCur) lyCur.textContent = fmt(cur);
       if (lyDur && audio.duration && isFinite(audio.duration)) lyDur.textContent = fmt(audio.duration);
       if (lySeek) lySeek.setAttribute('aria-valuenow', String(Math.round(pct)));
-      if (lineEls.length) setActive(indexAt(cur));
+      if (texts.length) showPhrase(indexAt(cur), cur);
     }
 
     let rafId = 0;
@@ -697,67 +703,11 @@
     });
     audio.addEventListener('pause', () => cancelAnimationFrame(rafId));
 
-    if (linesBox) {
-      linesBox.addEventListener('click', (e) => {
-        const li = e.target.closest('.ly-line');
-        if (!li || !li.classList.contains('is-seekable')) return;
-        const t = Number(li.dataset.t);
-        const dur = currentDuration();
-        if (!dur || !isFinite(t)) return;
-        audio.currentTime = Math.min(Math.max(0, t + 0.01), Math.max(0, dur - 0.05));
-        tick();
-      });
-    }
+    window.addEventListener('resize', syncUnit);
+    if (window.ResizeObserver && stage) new ResizeObserver(syncUnit).observe(stage);
 
-    window.addEventListener('resize', recenter);
-
-    lyRoot.addEventListener('click', (e) => {
-      const styleBtn = e.target.closest('[data-ly-style]');
-      if (styleBtn) {
-        state.style = styleBtn.dataset.lyStyle;
-        applyState();
-        saveState();
-        return;
-      }
-      const tab = e.target.closest('[data-ly-tab]');
-      if (tab) {
-        activeTab = tab.dataset.lyTab;
-        syncControls();
-        return;
-      }
-      const toggle = e.target.closest('[data-ly-toggle]');
-      if (toggle) {
-        const key = toggle.dataset.lyToggle;
-        state[key] = !state[key];
-        applyState();
-        saveState();
-        return;
-      }
-      const segBtn = e.target.closest('[data-ly-seg] button');
-      if (segBtn) {
-        const key = segBtn.closest('[data-ly-seg]').dataset.lySeg;
-        state[key] = key === 'weight' ? Number(segBtn.dataset.value) : segBtn.dataset.value;
-        applyState();
-        saveState();
-        return;
-      }
-      if (e.target.closest('[data-ly-reset]')) {
-        state = { ...DEFAULTS };
-        applyState();
-        saveState();
-      }
-    });
-    lyRoot.addEventListener('input', (e) => {
-      const range = e.target.closest('[data-ly-range]');
-      if (!range) return;
-      state[range.dataset.lyRange] = Number(range.value);
-      applyState();
-      saveState();
-    });
-
+    syncUnit();
     onLyricsTick = tick;
-    applyState();
     tick();
-    recenter();
   }
 })();

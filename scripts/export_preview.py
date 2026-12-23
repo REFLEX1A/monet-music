@@ -20,12 +20,12 @@ PALETTE_SLUG = "wu-neng"
 
 SHOTS = [
     ("home.png", "首页 · 现在就听", "Apple 语义色 · Liquid Glass 侧栏与播放坞", True),
-    ("player.png", "播放页 · 無能", "封面主题随曲目切换 · 翻面卡 · 看歌词入口", False),
+    ("player.png", "播放页 · 無能", "封面主题随曲目切换 · 翻面卡 · 播放记录", False),
     ("flip-back.png", "封面翻面 · 这首歌的背面", "真实播放记录聚合 · 不新增表", False),
     ("library.png", "资料库 · 任意格式上传", "MP3 / FLAC / WAV / M4A / AIFF / WMA …", False),
     ("report.png", "听歌报告 · 本周回顾", "周聚合 · 环比 · 每日分布 · AI 小结", False),
     ("ai.png", "歌曲分析 · 接入 API 的歌曲解读", "元数据 + 内嵌歌词 · LLM + Pydantic 校验 · 本地规则兜底", True),
-    ("lyrics.png", "歌词样式 · LRC 逐行同步 + 8 套样式", "参考 Folia 歌词样式页：左预览舞台 · 右 4 标签参数面板 · 16 项参数存 localStorage", True),
+    ("lyrics.png", "动态歌词 · 粉笔字逐句入场", "点歌即入：暗色网点底 + 手绘涂鸦 + 绿色水彩色块 + 镜头缓推 + 逐行转场（零设置面板）", True),
 ]
 
 BOARD_CSS = """
@@ -128,13 +128,13 @@ def build_board() -> str:
       <div class="b-kicker">DATA SCIENCE × AI · COURSE PROJECT</div>
       <div class="b-brand"><span class="b-mark" aria-hidden="true">一</span><h1 class="b-title">一<em> · 本地音乐播放器</em></h1></div>
       <div class="b-cn">一首歌，一种颜色</div>
-      <p class="b-desc">左侧玻璃侧栏 + 悬浮播放坞 · 支持上传任意格式音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / AIFF / APE / WMA …）· 主题强调色由专辑封面实时提取，并保证文字对比度 ≥ 4.5:1 · 歌词页按 LRC 时间戳逐行同步，8 套样式 + 16 项参数 · 外观遵循 Apple HIG 语义色，明暗跟随系统</p>
+      <p class="b-desc">左侧玻璃侧栏 + 悬浮播放坞 · 支持上传任意格式音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / AIFF / APE / WMA …）· 主题强调色由专辑封面实时提取，并保证文字对比度 ≥ 4.5:1 · 点一下歌曲就进入动态歌词：按 LRC 时间戳逐句把歌词切成大字，粉笔质感逐行入场、镜头缓推 · 外观遵循 Apple HIG 语义色，明暗跟随系统</p>
       <div class="b-badges">
         <span class="b-badge">Python · FastAPI</span>
         <span class="b-badge">SQLite 曲库与播放事件</span>
         <span class="b-badge">Pillow 封面取色 + 对比度保障</span>
         <span class="b-badge">任意格式上传 · 必要时 ffmpeg 转 FLAC</span>
-        <span class="b-badge">歌词同步 · LRC 时间戳 + 8 套样式面板</span>
+        <span class="b-badge">动态歌词 · LRC 时间戳 + 逐句粉笔动画</span>
         <span class="b-badge">AI 歌曲分析 · LLM 结构化输出 + 本地规则兜底</span>
         <span class="b-badge">apple-design skill · Apple HIG</span>
       </div>
@@ -146,7 +146,7 @@ def build_board() -> str:
   </header>
   <section class="b-grid">{''.join(slots)}</section>
   <footer class="b-foot">
-    <span><b>一 0.6</b> · 首页 / 播放 / 歌词 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440px 实机截图</span>
+    <span><b>一 0.7</b> · 首页 / 播放 / 歌词 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440px 实机截图</span>
     <span>演示曲《無能》版权归原作者所有，仅作课程演示 · 界面截图为真实渲染</span>
   </footer>
 </div>

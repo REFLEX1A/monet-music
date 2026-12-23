@@ -48,7 +48,7 @@
       <span>#</span><span>曲目</span><span class="col-album">专辑</span><span class="col-genre">流派</span><span class="col-bpm">BPM</span><span>时长</span><span>格式</span><span></span>
     </div>
     {% for t in tracks %}
-    <a class="lib-row track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/player/{{ t.id }}" data-track-id="{{ t.id }}">
+    <a class="lib-row track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/lyrics/{{ t.id }}" data-track-id="{{ t.id }}">
       <span class="lib-idx">{{ '%02d'|format(loop.index) }}</span>
       <span class="lib-track">
         <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
