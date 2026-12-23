@@ -2,7 +2,5 @@
 {% block title %}听歌报告 · 一{% endblock %}
 {% block screen %}{% include "screens/_report.html" %}{% endblock %}
 {% block data %}
-<script>
-window.MONET = { page: 'report', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }} };
-</script>
+<script type="application/json" id="monet-data">{"page": "report", "nowPlaying": {{ now_playing|tojson }}, "nextUrl": {{ next_url|tojson }}}</script>
 {% endblock %}

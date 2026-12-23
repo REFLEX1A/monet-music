@@ -1,58 +1,58 @@
-/* 一 · 前端交互：播放内核、底部播放条、封面翻面、收藏、歌曲分析（AI）、任意格式音乐上传。
+/* 一 · 前端交互：站内 SPA 导航（切页不打断播放）、播放内核、底部播放条、封面翻面、收藏、
+   歌曲分析（AI）、任意格式音乐上传、全屏动态歌词。
    封面主题切换由 themes.css 的 .theme-* 类在服务端渲染完成。 */
 (() => {
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-  const screen = $('.screen');
+
   const audio = $('#monet-audio');
-  const cfg = window.MONET || {};
   if (!audio) return;
-
-  const currentTrack = cfg.track || cfg.nowPlaying || null;
-  if (currentTrack && currentTrack.audio) audio.src = currentTrack.audio;
-
-  const PLAY_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M8.1 5.35c0-1.17 1.28-1.88 2.27-1.26l10.15 6.5a1.5 1.5 0 0 1 0 2.53l-10.15 6.5c-.99.62-2.27-.09-2.27-1.26V5.35Z"/></svg>';
 
   const fmt = (sec) => {
     const s = Math.max(0, Math.floor(sec || 0));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
 
-  // ── 播放条同步：播放页以当前曲目为准（服务端默认渲染 now_playing）──
-  const pb = {
-    link: $('[data-pb-link]'),
-    cover: $('[data-pb-cover]'),
-    title: $('[data-pb-title]'),
-    artist: $('[data-pb-artist]'),
-    fill: $('.pb-fill'),
-    cur: $('[data-pb-cur]'),
-    dur: $('[data-pb-dur]'),
-  };
-  if (currentTrack) {
-    if (pb.title) pb.title.textContent = currentTrack.title;
-    if (pb.artist) pb.artist.textContent = currentTrack.artist;
-    if (pb.cover) pb.cover.style.backgroundImage = `url("${currentTrack.cover}")`;
-    if (pb.link) pb.link.href = `/player/${currentTrack.id}`;
-    if (pb.dur && currentTrack.duration_sec) pb.dur.textContent = fmt(currentTrack.duration_sec);
-  }
+  // ── 跨页面常驻状态（切页只换 .app 里的内容，<audio> 不重建）──
+  let cfg = {};              // 当前页面的数据块（<script type="application/json" id="monet-data">）
+  let playingTrack = null;   // 音频元素里装着的曲目：新页面还是这首歌时不重新加载
+  let screen = null;
+  let fillEl = null;
+  let knobEl = null;
+  let timeCur = null;
+  let pb = null;
+  let onLyricsTick = null;   // 歌词页（若存在）注册的逐句刷新回调
+  let logged = false;
+  let navSeq = 0;
+  let pageAbort = null;      // 当前页的监听器（abort 即随切页解绑）
+  let pageCleanups = [];     // 当前页的 rAF / 观察者等清理函数
+  let tracksCache = null;
+  let tracksPromise = null;
 
-  const fillEl = $('.np-fill');
-  const knobEl = $('.np-knob');
-  const timeCur = $('[data-time-current]');
-  let onLyricsTick = null; // 歌词页（若存在）注册的逐行同步回调
+  function readCfg() {
+    const el = $('#monet-data');
+    if (!el) return {};
+    try {
+      return JSON.parse(el.textContent || '{}') || {};
+    } catch (err) {
+      return {};
+    }
+  }
 
   function currentDuration() {
     if (audio.duration && isFinite(audio.duration) && audio.duration > 0) return audio.duration;
-    return (currentTrack && currentTrack.duration_sec) || 0;
+    return (playingTrack && playingTrack.duration_sec) || 0;
   }
 
   function updateProgress() {
     const dur = currentDuration();
     const cur = audio.currentTime || 0;
     const pct = dur ? Math.min(100, (cur / dur) * 100) : 0;
-    if (pb.fill) pb.fill.style.width = `${pct}%`;
-    if (pb.cur) pb.cur.textContent = fmt(cur);
-    if (pb.dur && audio.duration && isFinite(audio.duration)) pb.dur.textContent = fmt(audio.duration);
+    if (pb) {
+      if (pb.fill) pb.fill.style.width = `${pct}%`;
+      if (pb.cur) pb.cur.textContent = fmt(cur);
+      if (pb.dur && audio.duration && isFinite(audio.duration)) pb.dur.textContent = fmt(audio.duration);
+    }
     if (cfg.page === 'player') {
       if (fillEl) fillEl.style.width = `${pct}%`;
       if (knobEl) knobEl.style.left = `${pct}%`;
@@ -70,26 +70,15 @@
     $$('[data-player-toggle]').forEach((btn) => btn.setAttribute('aria-label', on ? '暂停' : '播放'));
   }
 
-  let logged = false;
   function logPlay() {
-    if (!currentTrack || logged) return;
+    if (!playingTrack || logged) return;
     logged = true;
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ track_id: currentTrack.id }),
+      body: JSON.stringify({ track_id: playingTrack.id }),
     }).catch(() => {});
   }
-
-  audio.addEventListener('play', () => {
-    markPlaying(true);
-    logPlay();
-  });
-  audio.addEventListener('pause', () => markPlaying(false));
-  audio.addEventListener('ended', () => markPlaying(false));
-  audio.addEventListener('timeupdate', updateProgress);
-  audio.addEventListener('loadedmetadata', updateProgress);
-  audio.addEventListener('durationchange', updateProgress);
 
   function togglePlay(e) {
     if (e) { e.preventDefault(); e.stopPropagation(); }
@@ -109,245 +98,359 @@
     updateProgress();
   }
 
-  document.addEventListener('click', (e) => {
-    const seekEl = e.target.closest('[data-seek]');
-    if (seekEl) { seekFromEvent(e, seekEl); return; }
-
-    const toggleBtn = e.target.closest('[data-player-toggle]');
-    if (toggleBtn) { togglePlay(e); return; }
-
-    const nextBtn = e.target.closest('[data-player-next]');
-    if (nextBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (cfg.nextUrl) window.location.href = cfg.nextUrl;
-      return;
-    }
-
-    const prevBtn = e.target.closest('[data-player-prev]');
-    if (prevBtn) {
-      if (!cfg.prevUrl) return; // 非播放页：沿用服务端链接
-      e.preventDefault();
-      e.stopPropagation();
-      window.location.href = cfg.prevUrl;
-      return;
-    }
-
-    const favBtn = e.target.closest('[data-fav]');
-    if (favBtn) {
-      e.preventDefault();
-      fetch(`/api/favorites/${favBtn.dataset.fav}`, { method: 'POST' })
-        .then((r) => r.json())
-        .then((data) => {
-          favBtn.classList.toggle('is-fav', !!data.favorited);
-          $$('[data-back-fav]').forEach((backFav) => {
-            backFav.textContent = data.favorited ? '已收藏' : '未收藏';
-          });
-        })
-        .catch(() => {});
-      return;
-    }
-
-    const flipBtn = e.target.closest('[data-flip]');
-    if (flipBtn) {
-      const flipped = flipBtn.classList.toggle('is-flipped');
-      flipBtn.setAttribute('aria-pressed', flipped ? 'true' : 'false');
-      flipBtn.setAttribute(
-        'aria-label',
-        flipped ? '封面背面：再点一下翻回正面' : '翻到封面背面，查看这首歌的播放记录',
-      );
-    }
-  });
-
-  // ── 音量（记忆在本地） ──
-  const volumeEl = $('[data-volume]');
-  if (volumeEl) {
-    let saved = 0.8;
-    try {
-      const raw = localStorage.getItem('monet-volume');
-      if (raw !== null && isFinite(Number(raw))) saved = Math.min(1, Math.max(0, Number(raw)));
-    } catch (err) { /* 隐私模式下忽略 */ }
-    audio.volume = saved;
-    volumeEl.value = String(saved);
-    volumeEl.addEventListener('input', () => {
-      audio.volume = Math.min(1, Math.max(0, Number(volumeEl.value)));
-      try { localStorage.setItem('monet-volume', String(audio.volume)); } catch (err) { /* ignore */ }
-    });
+  // ── 底部播放条：始终显示「音频里正在装的那首歌」，与当前页面上下文无关 ──
+  function readPlayerbar() {
+    return {
+      link: $('[data-pb-link]'),
+      cover: $('[data-pb-cover]'),
+      title: $('[data-pb-title]'),
+      artist: $('[data-pb-artist]'),
+      fill: $('.pb-fill'),
+      cur: $('[data-pb-cur]'),
+      dur: $('[data-pb-dur]'),
+      prev: $('.pb-controls [data-player-prev]'),
+      next: $('.pb-controls [data-player-next]'),
+    };
   }
 
-  // ── 空格播放/暂停（输入框内不拦截） ──
-  document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space') return;
-    const t = e.target;
-    const tag = (t && t.tagName) || '';
-    if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag) || (t && t.isContentEditable)) return;
-    e.preventDefault();
-    togglePlay();
-  });
+  function ensureTracks() {
+    if (!tracksPromise) {
+      tracksPromise = fetch('/api/tracks')
+        .then((r) => (r.ok ? r.json() : []))
+        .then((list) => {
+          tracksCache = Array.isArray(list) ? list : [];
+          return tracksCache;
+        })
+        .catch(() => {
+          tracksPromise = null;
+          return [];
+        });
+    }
+    return tracksPromise;
+  }
+
+  // 播放条的上一首 / 下一首按「音频里那首歌」在曲库里的相邻曲目算（服务端渲染的链接只作首屏兜底）
+  function applyNeighborLinks(bar) {
+    if (!bar || !pb || !tracksCache) return;
+    const n = tracksCache.length;
+    if (n < 2) return;
+    const idx = tracksCache.findIndex((t) => t.id === bar.id);
+    if (idx < 0) return;
+    const prev = tracksCache[(idx - 1 + n) % n];
+    const next = tracksCache[(idx + 1) % n];
+    const prefix = cfg.page === 'player' ? '/player/' : '/lyrics/';
+    if (pb.prev) pb.prev.href = prefix + prev.id;
+    if (pb.next) pb.next.href = prefix + next.id;
+  }
+
+  function syncPlayerbar() {
+    const bar = playingTrack || cfg.nowPlaying || null;
+    if (bar && pb) {
+      if (pb.title) pb.title.textContent = bar.title || '';
+      if (pb.artist) pb.artist.textContent = bar.album ? `${bar.artist} · ${bar.album}` : (bar.artist || '');
+      if (pb.cover && bar.cover) pb.cover.style.backgroundImage = `url("${bar.cover}")`;
+      if (pb.link) {
+        // 单击播放栏里的歌曲 → 进入它的全屏歌词界面
+        pb.link.href = `/lyrics/${bar.id}`;
+        pb.link.setAttribute('aria-label', `打开歌词页：${bar.title}`);
+      }
+      if (pb.dur && bar.duration_sec) pb.dur.textContent = fmt(bar.duration_sec);
+    }
+    applyNeighborLinks(bar);
+    if (!tracksCache) {
+      const seq = navSeq;
+      ensureTracks().then(() => {
+        if (seq === navSeq) applyNeighborLinks(playingTrack || cfg.nowPlaying || null);
+      });
+    }
+  }
+
+  // ── 站内 SPA 导航：只替换 .app 里的界面，<audio> 原封不动，所以切页不打断播放 ──
+  async function navigate(url, opts = {}) {
+    const current = location.pathname + location.search;
+    if (!opts.force && !opts.pop && url === current) return;
+    const seq = ++navSeq;
+    const wasPlaying = !audio.paused && !audio.ended;
+    const mainBefore = $('.main');
+    const fromUrl = current;
+
+    let html;
+    try {
+      const res = await fetch(url, { headers: { 'X-Monet-Nav': '1' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      html = await res.text();
+    } catch (err) {
+      location.href = url; // 拿不到就退回整页跳转
+      return;
+    }
+    if (seq !== navSeq) return;
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nextApp = doc.querySelector('.app');
+    const app = $('.app');
+    if (!nextApp || !app) { location.href = url; return; }
+
+    if (opts.pop) {
+      history.replaceState(Object.assign({}, history.state || {}, { monet: true }), '', url);
+    } else if (opts.replace) {
+      history.replaceState({ monet: true, scroll: 0, from: opts.from || null }, '', url);
+    } else {
+      // 记住当前滚动位置，后退时恢复
+      history.replaceState(Object.assign({}, history.state || {}, { monet: true, scroll: mainBefore ? mainBefore.scrollTop : 0 }), '', fromUrl);
+      history.pushState({ monet: true, scroll: 0, from: fromUrl }, '', url);
+    }
+
+    app.className = nextApp.className;
+    app.innerHTML = nextApp.innerHTML;
+    if (doc.title) document.title = doc.title;
+
+    bindPage();
+
+    const mainEl = $('.main');
+    if (mainEl) mainEl.scrollTop = opts.restoreScroll != null ? opts.restoreScroll : 0;
+
+    // 导航前在播就继续播：新页面换了曲目时自动把新歌放起来；没换曲目时 audio 本来就没停
+    if (opts.autoplay || wasPlaying) {
+      if (audio.paused) audio.play().catch(() => markPlaying(false));
+    }
+  }
+
+  // ── 退出全屏歌词：优先回到进入歌词前的页面，直接打开的就回资料库 ──
+  function leaveLyrics() {
+    const st = history.state;
+    if (st && st.from) history.back();
+    else navigate('/library', { replace: true });
+  }
+
+  // ── 切页后用到的曲目加载：只有页面曲目和音频里那首不同才换源，同一首原样续播 ──
+  function setTrack(track) {
+    if (!track || !track.audio) return false;
+    const same = !!playingTrack && playingTrack.id === track.id && playingTrack.audio === track.audio;
+    playingTrack = track;
+    if (same) return false;
+    logged = false;
+    audio.src = track.audio;
+    return true;
+  }
+
+  // ── 每次切页（以及首屏）都重新绑定当前 DOM 上的页面逻辑 ──
+  function bindPage() {
+    if (pageAbort) pageAbort.abort();
+    pageCleanups.forEach((fn) => {
+      try { fn(); } catch (err) { /* ignore */ }
+    });
+    pageCleanups = [];
+    pageAbort = new AbortController();
+    const sig = pageAbort.signal;
+
+    cfg = readCfg();
+    screen = $('.screen');
+    // 全屏歌词：给 body 加类，把 .main 的层叠上下文抬到侧栏 / 播放条之上（否则 fixed 舞台会被它们盖住）
+    document.body.classList.toggle('is-lyrics-view', !!$('.screen.lyrics.is-stage'));
+    fillEl = $('.np-fill');
+    knobEl = $('.np-knob');
+    timeCur = $('[data-time-current]');
+    pb = readPlayerbar();
+    onLyricsTick = null;
+
+    // 曲目：歌词页 / 播放页以页面曲目为准；其它页面不动正在播的歌（首屏才把默认曲目装进 audio）
+    const pageTrack = cfg.track && cfg.track.audio ? cfg.track : null;
+    if (pageTrack) {
+      setTrack(pageTrack);
+    } else if (!playingTrack && cfg.nowPlaying && cfg.nowPlaying.audio) {
+      setTrack(cfg.nowPlaying);
+    }
+
+    syncPlayerbar();
+
+    // 列表里的「正在播放」高亮跟着音频里那首歌走，而不是页面上下文里的默认曲目
+    $$('.track-row[data-track-id]').forEach((row) => {
+      row.classList.toggle('is-playing', !!playingTrack && Number(row.dataset.trackId) === playingTrack.id);
+    });
+
+    // 音量（记忆在本地）
+    const volumeEl = $('[data-volume]');
+    if (volumeEl) {
+      let saved = 0.8;
+      try {
+        const raw = localStorage.getItem('monet-volume');
+        if (raw !== null && isFinite(Number(raw))) saved = Math.min(1, Math.max(0, Number(raw)));
+      } catch (err) { /* 隐私模式下忽略 */ }
+      audio.volume = saved;
+      volumeEl.value = String(saved);
+      volumeEl.addEventListener('input', () => {
+        audio.volume = Math.min(1, Math.max(0, Number(volumeEl.value)));
+        try { localStorage.setItem('monet-volume', String(audio.volume)); } catch (err) { /* ignore */ }
+      }, { signal: sig });
+    }
+
+    markPlaying(!audio.paused);
+    updateProgress();
+
+    initAiPage(sig);
+    initUpload(sig);
+    initLyrics(sig);
+  }
 
   // ── 歌曲分析（AI）──
-  const analyzeBtn = $('#ai-analyze-btn');
-  const aiError = $('#ai-error');
-  let aiState = { enabled: !!cfg.aiEnabled, model: cfg.aiModel || '' };
+  function initAiPage(sig) {
+    const analyzeBtn = $('#ai-analyze-btn');
+    const aiError = $('#ai-error');
+    let aiState = { enabled: !!cfg.aiEnabled, model: cfg.aiModel || '' };
 
-  function setAiError(text) {
-    if (!aiError) return;
-    aiError.textContent = text || '';
-    aiError.hidden = !text;
-  }
-
-  function setChips(el, items, fallback) {
-    if (!el) return;
-    const list = (items || []).filter((x) => x != null && String(x).trim());
-    el.innerHTML = (list.length ? list : [fallback || '暂无']).map((x) => `<span class="chip chip--static">${esc(x)}</span>`).join('');
-  }
-
-  function analysisMeta(data) {
-    const parts = [];
-    if (data.cached) parts.push(`已缓存 · ${data.created_at || ''}`.trim());
-    else parts.push('刚刚分析');
-    parts.push(data.lyrics_lines ? `内嵌歌词 ${data.lyrics_lines} 行` : '未内嵌歌词');
-    if (data.fallback_reason) parts.push('大模型不可用，已降级本地规则');
-    return parts.join(' · ');
-  }
-
-  function applyAiConfig(info) {
-    aiState = { enabled: !!info.enabled, model: info.model || '' };
-    const statusTag = $('#ai-status-tag');
-    if (statusTag) {
-      statusTag.textContent = info.enabled ? 'API 已连接' : '本地分析';
-      statusTag.classList.toggle('pill-tag--accent', !!info.enabled);
+    function setAiError(text) {
+      if (!aiError) return;
+      aiError.textContent = text || '';
+      aiError.hidden = !text;
     }
-    const source = $('#ai-config-source');
-    if (source) {
-      source.textContent = info.source === 'file' ? '已保存到本机' : (info.source === 'env' ? '来自 .env' : '未配置');
-      source.classList.toggle('pill-tag--accent', !!info.enabled);
+
+    function analysisMeta(data) {
+      const parts = [];
+      if (data.cached) parts.push(`已缓存 · ${data.created_at || ''}`.trim());
+      else parts.push('刚刚分析');
+      parts.push(data.lyrics_lines ? `内嵌歌词 ${data.lyrics_lines} 行` : '未内嵌歌词');
+      if (data.fallback_reason) parts.push('大模型不可用，已降级本地规则');
+      return parts.join(' · ');
     }
-    const key = $('#ai-key');
-    if (key) key.placeholder = info.has_api_key ? '已保存，留空则保持原 Key' : 'sk-...';
-    const label = $('#ai-analyze-btn span');
-    const engineTag = $('#analysis-engine');
-    const isLlm = !!(engineTag && engineTag.textContent.includes('API'));
-    if (label && analyzeBtn) label.textContent = info.enabled && !isLlm ? '用 API 分析' : '重新分析';
-  }
 
-  function renderAnalysis(data) {
-    const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text == null ? '' : String(text); };
-    set('#analysis-summary', data.summary);
-    set('#analysis-style', data.style);
-    set('#analysis-mood', data.mood);
-    set('#analysis-lyrics', data.lyrics || '暂无歌词解读。');
-    set('#analysis-sound', data.sound || '暂无编曲与听感分析。');
-    const energy = Math.min(10, Math.max(1, Math.round(Number(data.energy) || 5)));
-    set('#analysis-energy-num', `${energy}/10`);
-    const bar = $('#analysis-energy');
-    if (bar) bar.style.width = `${energy * 10}%`;
-
-    setChips($('#analysis-themes'), data.themes, '未标注');
-    setChips($('#analysis-scenes'), data.scenes, '日常聆听');
-    setChips($('#analysis-references'), data.references, '');
-
-    const hlBlock = $('#analysis-highlights-block');
-    const hl = $('#analysis-highlights');
-    if (hl) hl.innerHTML = (data.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('');
-    if (hlBlock) hlBlock.hidden = !(data.highlights && data.highlights.length);
-    const refBlock = $('#analysis-references-block');
-    if (refBlock) refBlock.hidden = !(data.references && data.references.length);
-
-    const engineTag = $('#analysis-engine');
-    if (engineTag) {
-      const isLlm = data.engine === 'llm';
-      engineTag.textContent = isLlm ? `API · ${data.model || 'LLM'}` : '本地规则';
-      engineTag.classList.toggle('pill-tag--accent', isLlm);
+    function applyAiConfig(info) {
+      aiState = { enabled: !!info.enabled, model: info.model || '' };
+      const statusTag = $('#ai-status-tag');
+      if (statusTag) {
+        statusTag.textContent = info.enabled ? 'API 已连接' : '本地分析';
+        statusTag.classList.toggle('pill-tag--accent', !!info.enabled);
+      }
+      const source = $('#ai-config-source');
+      if (source) {
+        source.textContent = info.source === 'file' ? '已保存到本机' : (info.source === 'env' ? '来自 .env' : '未配置');
+        source.classList.toggle('pill-tag--accent', !!info.enabled);
+      }
+      const key = $('#ai-key');
+      if (key) key.placeholder = info.has_api_key ? '已保存，留空则保持原 Key' : 'sk-...';
+      const label = $('#ai-analyze-btn span');
+      const engineTag = $('#analysis-engine');
+      const isLlm = !!(engineTag && engineTag.textContent.includes('API'));
+      if (label && analyzeBtn) label.textContent = info.enabled && !isLlm ? '用 API 分析' : '重新分析';
     }
-    set('#analysis-meta', analysisMeta(data));
-    const label = $('#ai-analyze-btn span');
-    if (label) label.textContent = aiState.enabled && data.engine !== 'llm' ? '用 API 分析' : '重新分析';
-  }
 
-  if (analyzeBtn) {
-    const label = $('#ai-analyze-btn span');
-    const trackId = Number(analyzeBtn.dataset.trackId || 0);
-    let busy = false;
-    analyzeBtn.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      analyzeBtn.disabled = true;
-      analyzeBtn.style.opacity = '.65';
-      const prevLabel = label ? label.textContent : '';
-      if (label) label.textContent = aiState.enabled ? 'AI 分析中…' : '分析中…';
-      setAiError('');
-      try {
-        const res = await fetch('/api/ai/analyze', {
+    function renderAnalysis(data) {
+      const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text == null ? '' : String(text); };
+      set('#analysis-summary', data.summary);
+      set('#analysis-style', data.style);
+      set('#analysis-mood', data.mood);
+      set('#analysis-lyrics', data.lyrics || '暂无歌词解读。');
+      set('#analysis-sound', data.sound || '暂无编曲与听感分析。');
+      const energy = Math.min(10, Math.max(1, Math.round(Number(data.energy) || 5)));
+      set('#analysis-energy-num', `${energy}/10`);
+      const bar = $('#analysis-energy');
+      if (bar) bar.style.width = `${energy * 10}%`;
+
+      setChips($('#analysis-themes'), data.themes, '未标注');
+      setChips($('#analysis-scenes'), data.scenes, '日常聆听');
+      setChips($('#analysis-references'), data.references, '');
+
+      const hlBlock = $('#analysis-highlights-block');
+      const hl = $('#analysis-highlights');
+      if (hl) hl.innerHTML = (data.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('');
+      if (hlBlock) hlBlock.hidden = !(data.highlights && data.highlights.length);
+      const refBlock = $('#analysis-references-block');
+      if (refBlock) refBlock.hidden = !(data.references && data.references.length);
+
+      const engineTag = $('#analysis-engine');
+      if (engineTag) {
+        const isLlm = data.engine === 'llm';
+        engineTag.textContent = isLlm ? `API · ${data.model || 'LLM'}` : '本地规则';
+        engineTag.classList.toggle('pill-tag--accent', isLlm);
+      }
+      set('#analysis-meta', analysisMeta(data));
+      const label = $('#ai-analyze-btn span');
+      if (label) label.textContent = aiState.enabled && data.engine !== 'llm' ? '用 API 分析' : '重新分析';
+    }
+
+    if (analyzeBtn) {
+      const label = $('#ai-analyze-btn span');
+      const trackId = Number(analyzeBtn.dataset.trackId || 0);
+      let busy = false;
+      analyzeBtn.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        analyzeBtn.disabled = true;
+        analyzeBtn.style.opacity = '.65';
+        const prevLabel = label ? label.textContent : '';
+        if (label) label.textContent = aiState.enabled ? 'AI 分析中…' : '分析中…';
+        setAiError('');
+        try {
+          const res = await fetch('/api/ai/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ track_id: trackId, force: true }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          renderAnalysis(data);
+        } catch (err) {
+          setAiError(`分析失败（${err.message}），请确认本地服务仍在运行后重试。`);
+          if (label) label.textContent = prevLabel;
+        } finally {
+          busy = false;
+          analyzeBtn.disabled = false;
+          analyzeBtn.style.opacity = '';
+        }
+      }, { signal: sig });
+    }
+
+    const cfgToggle = $('#ai-config-toggle');
+    const cfgPanel = $('#ai-config-panel');
+    if (cfgToggle && cfgPanel) {
+      cfgToggle.addEventListener('click', () => {
+        const open = cfgPanel.hidden;
+        cfgPanel.hidden = !open;
+        cfgToggle.setAttribute('aria-expanded', String(open));
+      }, { signal: sig });
+    }
+
+    const cfgForm = $('#ai-config-form');
+    if (cfgForm) {
+      const msg = $('#ai-config-msg');
+      const keyInput = $('#ai-key');
+      const postConfig = async (payload) => {
+        const res = await fetch('/api/ai/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ track_id: trackId, force: true }),
+          body: JSON.stringify(payload),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        renderAnalysis(data);
-      } catch (err) {
-        setAiError(`分析失败（${err.message}），请确认本地服务仍在运行后重试。`);
-        if (label) label.textContent = prevLabel;
-      } finally {
-        busy = false;
-        analyzeBtn.disabled = false;
-        analyzeBtn.style.opacity = '';
-      }
-    });
-  }
-
-  const cfgToggle = $('#ai-config-toggle');
-  const cfgPanel = $('#ai-config-panel');
-  if (cfgToggle && cfgPanel) {
-    cfgToggle.addEventListener('click', () => {
-      const open = cfgPanel.hidden;
-      cfgPanel.hidden = !open;
-      cfgToggle.setAttribute('aria-expanded', String(open));
-    });
-  }
-
-  const cfgForm = $('#ai-config-form');
-  if (cfgForm) {
-    const msg = $('#ai-config-msg');
-    const keyInput = $('#ai-key');
-    const postConfig = async (payload) => {
-      const res = await fetch('/api/ai/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    };
-    cfgForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (msg) msg.textContent = '正在保存…';
-      try {
-        const info = await postConfig({
-          base_url: ($('#ai-base-url')?.value || '').trim(),
-          model: ($('#ai-model')?.value || '').trim(),
-          api_key: (keyInput?.value || '').trim(),
-        });
-        applyAiConfig(info);
-        if (keyInput) keyInput.value = '';
-        if (msg) msg.textContent = info.enabled ? '已保存，分析时将调用该接口。' : '已保存，但 Base URL / 模型 / API Key 还不齐全，暂时使用本地规则。';
-      } catch (err) {
-        if (msg) msg.textContent = `保存失败（${err.message}）`;
-      }
-    });
-    const clearBtn = $('#ai-config-clear');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', async () => {
-        if (msg) msg.textContent = '正在清除…';
+        return res.json();
+      };
+      cfgForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (msg) msg.textContent = '正在保存…';
         try {
-          const info = await postConfig({ clear: true });
+          const info = await postConfig({
+            base_url: ($('#ai-base-url')?.value || '').trim(),
+            model: ($('#ai-model')?.value || '').trim(),
+            api_key: (keyInput?.value || '').trim(),
+          });
           applyAiConfig(info);
-          if (msg) msg.textContent = info.enabled ? '已清除页面配置，沿用 .env 中的设置。' : '已清除配置，使用本地规则分析。';
+          if (keyInput) keyInput.value = '';
+          if (msg) msg.textContent = info.enabled ? '已保存，分析时将调用该接口。' : '已保存，但 Base URL / 模型 / API Key 还不齐全，暂时使用本地规则。';
         } catch (err) {
-          if (msg) msg.textContent = `清除失败（${err.message}）`;
+          if (msg) msg.textContent = `保存失败（${err.message}）`;
         }
-      });
+      }, { signal: sig });
+      const clearBtn = $('#ai-config-clear');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', async () => {
+          if (msg) msg.textContent = '正在清除…';
+          try {
+            const info = await postConfig({ clear: true });
+            applyAiConfig(info);
+            if (msg) msg.textContent = info.enabled ? '已清除页面配置，沿用 .env 中的设置。' : '已清除配置，使用本地规则分析。';
+          } catch (err) {
+            if (msg) msg.textContent = `清除失败（${err.message}）`;
+          }
+        }, { signal: sig });
+      }
     }
   }
 
@@ -357,14 +460,22 @@
     return d.innerHTML;
   };
 
+  function setChips(el, items, fallback) {
+    if (!el) return;
+    const list = (items || []).filter((x) => x != null && String(x).trim());
+    el.innerHTML = (list.length ? list : [fallback || '暂无']).map((x) => `<span class="chip chip--static">${esc(x)}</span>`).join('');
+  }
+
   // ── 资料库：上传任意格式音乐（浏览器不能直接播放的由服务端转 FLAC） ──
-  const uploadInput = $('[data-upload-input]');
-  const uploadZone = $('[data-upload-zone]');
-  const upProgress = $('[data-upload-progress]');
-  const upBar = $('[data-upload-bar]');
-  const upText = $('[data-upload-text]');
-  const upResults = $('[data-upload-results]');
-  if (uploadInput && upResults) {
+  function initUpload(sig) {
+    const uploadInput = $('[data-upload-input]');
+    const uploadZone = $('[data-upload-zone]');
+    const upProgress = $('[data-upload-progress]');
+    const upBar = $('[data-upload-bar]');
+    const upText = $('[data-upload-text]');
+    const upResults = $('[data-upload-results]');
+    if (!uploadInput || !upResults) return;
+
     const STORE_KEY = 'monet-upload-results';
     const MAX_BYTES = 300 * 1024 * 1024;
     let uploading = false;
@@ -465,38 +576,33 @@
       const changed = results.some((r) => r.status === 'added' || r.status === 'updated');
       if (changed) {
         try { sessionStorage.setItem(STORE_KEY, JSON.stringify(results)); } catch (err) { /* ignore */ }
-        setTimeout(() => window.location.reload(), 1000);
+        // 用 SPA 导航刷新资料库列表（不整页重载，正在播的歌不中断）
+        setTimeout(() => navigate(location.pathname + location.search, { replace: true, force: true }), 1000);
       }
     }
 
     const pick = () => { if (!uploading) uploadInput.click(); };
-    $$('[data-upload-pick]').forEach((btn) => btn.addEventListener('click', pick));
+    $$('[data-upload-pick]').forEach((btn) => btn.addEventListener('click', pick, { signal: sig }));
     if (uploadZone) {
-      uploadZone.addEventListener('click', pick);
+      uploadZone.addEventListener('click', pick, { signal: sig });
       uploadZone.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
-      });
+      }, { signal: sig });
       uploadZone.addEventListener('dragover', (e) => {
         e.preventDefault();
         uploadZone.classList.add('is-drag');
-      });
-      uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('is-drag'));
+      }, { signal: sig });
+      uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('is-drag'), { signal: sig });
       uploadZone.addEventListener('drop', (e) => {
         e.preventDefault();
         uploadZone.classList.remove('is-drag');
         handleFiles(e.dataTransfer ? e.dataTransfer.files : null);
-      });
+      }, { signal: sig });
     }
     uploadInput.addEventListener('change', () => {
       handleFiles(uploadInput.files);
       uploadInput.value = '';
-    });
-    // 拖到页面其他位置时不要让浏览器直接打开音频文件
-    ['dragover', 'drop'].forEach((evt) => {
-      window.addEventListener(evt, (e) => {
-        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
-      });
-    });
+    }, { signal: sig });
 
     // 上传完成刷新页面后，把结果带回来继续显示
     try {
@@ -508,11 +614,12 @@
     } catch (err) { /* ignore */ }
   }
 
-  // ── 歌词页：动态歌词动画 ──
+  // ── 歌词页（全屏）：动态歌词动画 ──
   // 每句歌词切成 2~4 行大字，按时间逐行以「由大到小 + 去模糊」入场；换句时旧句缩小虚化退场，
   // 镜头与绿色色块同时换一套取景（SCENES）；播放/暂停沿用全局 [data-player-toggle]，进度条沿用 [data-seek]。
-  const lyRoot = $('[data-lyrics-root]');
-  if (lyRoot) {
+  function initLyrics(sig) {
+    const lyRoot = $('[data-lyrics-root]');
+    if (!lyRoot) return;
     const stage = $('[data-ly-stage]', lyRoot);
     const camera = $('[data-ly-camera]', lyRoot);
     const typo = $('[data-ly-typo]', lyRoot);
@@ -675,10 +782,12 @@
       moveScene(idx);
     }
 
-    // 舞台宽度 → 字号单位（--k × --u）
+    // 舞台基准长度 → 字号单位（--k × --u）。全屏时舞台铺满视口：
+    // 取 min(宽, 高 × 16/9)，超宽屏也不会把字放到顶出画面，竖屏则按宽度缩放
     function syncUnit() {
       if (!stage || !stage.clientWidth) return;
-      stage.style.setProperty('--u', `${(stage.clientWidth / 100).toFixed(3)}px`);
+      const basis = Math.min(stage.clientWidth, stage.clientHeight * (16 / 9));
+      stage.style.setProperty('--u', `${(basis / 100).toFixed(3)}px`);
     }
 
     function tick() {
@@ -700,14 +809,150 @@
     audio.addEventListener('play', () => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(loop);
-    });
-    audio.addEventListener('pause', () => cancelAnimationFrame(rafId));
+    }, { signal: sig });
+    audio.addEventListener('pause', () => cancelAnimationFrame(rafId), { signal: sig });
 
-    window.addEventListener('resize', syncUnit);
-    if (window.ResizeObserver && stage) new ResizeObserver(syncUnit).observe(stage);
+    window.addEventListener('resize', syncUnit, { signal: sig });
+    if (window.ResizeObserver && stage) {
+      const ro = new ResizeObserver(syncUnit);
+      ro.observe(stage);
+      pageCleanups.push(() => ro.disconnect());
+    }
+    pageCleanups.push(() => cancelAnimationFrame(rafId));
 
     syncUnit();
     onLyricsTick = tick;
     tick();
   }
+
+  // ── 全局监听（整页生命周期只绑一次；DOM 被 SPA 换掉也不受影响）──
+  audio.addEventListener('play', () => {
+    markPlaying(true);
+    logPlay();
+  });
+  audio.addEventListener('pause', () => markPlaying(false));
+  audio.addEventListener('ended', () => markPlaying(false));
+  audio.addEventListener('timeupdate', updateProgress);
+  audio.addEventListener('loadedmetadata', updateProgress);
+  audio.addEventListener('durationchange', updateProgress);
+
+  document.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+
+    const seekEl = t.closest('[data-seek]');
+    if (seekEl) { seekFromEvent(e, seekEl); return; }
+
+    const toggleBtn = t.closest('[data-player-toggle]');
+    if (toggleBtn) { togglePlay(e); return; }
+
+    // 上一首 / 下一首：走 SPA 导航，播着的时候无缝续播下一首
+    const nextBtn = t.closest('[data-player-next]');
+    if (nextBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const href = nextBtn.getAttribute('href');
+      if (href) navigate(href, { autoplay: true });
+      return;
+    }
+
+    const prevBtn = t.closest('[data-player-prev]');
+    if (prevBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const href = prevBtn.getAttribute('href');
+      if (href) navigate(href, { autoplay: true });
+      return;
+    }
+
+    const backBtn = t.closest('[data-ly-back]');
+    if (backBtn) { e.preventDefault(); leaveLyrics(); return; }
+
+    const favBtn = t.closest('[data-fav]');
+    if (favBtn) {
+      e.preventDefault();
+      fetch(`/api/favorites/${favBtn.dataset.fav}`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+          favBtn.classList.toggle('is-fav', !!data.favorited);
+          $$('[data-back-fav]').forEach((backFav) => {
+            backFav.textContent = data.favorited ? '已收藏' : '未收藏';
+          });
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const flipBtn = t.closest('[data-flip]');
+    if (flipBtn) {
+      const flipped = flipBtn.classList.toggle('is-flipped');
+      flipBtn.setAttribute('aria-pressed', flipped ? 'true' : 'false');
+      flipBtn.setAttribute(
+        'aria-label',
+        flipped ? '封面背面：再点一下翻回正面' : '翻到封面背面，查看这首歌的播放记录',
+      );
+      return;
+    }
+
+    // 站内链接全部交给 SPA 导航：换页不刷新整页，<audio> 里的歌接着播
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = t.closest('a[href]');
+    if (!link) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.hasAttribute('download')) return;
+    const href = link.getAttribute('href') || '';
+    if (!href.startsWith('/') || href.startsWith('//')) return;
+    e.preventDefault();
+    navigate(href);
+  });
+
+  // 站内 GET 表单（首页 / 资料库的搜索）也走 SPA 导航
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (e.defaultPrevented) return;
+    const action = form.getAttribute('action');
+    const method = (form.getAttribute('method') || 'get').toLowerCase();
+    if (!action || method !== 'get' || !action.startsWith('/')) return;
+    e.preventDefault();
+    const params = new URLSearchParams();
+    new FormData(form).forEach((v, k) => {
+      if (typeof v === 'string' && v !== '') params.append(k, v);
+    });
+    const qs = params.toString();
+    navigate(qs ? `${action}?${qs}` : action);
+  });
+
+  // 浏览器后退 / 前进
+  window.addEventListener('popstate', (e) => {
+    const st = e.state || {};
+    navigate(location.pathname + location.search, { pop: true, restoreScroll: st.scroll || 0 });
+  });
+
+  // 拖到页面其他位置时不要让浏览器直接打开音频文件
+  ['dragover', 'drop'].forEach((evt) => {
+    window.addEventListener(evt, (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+    });
+  });
+
+  // ── 空格播放/暂停（输入框内不拦截）；Esc 退出全屏歌词 ──
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && $('.screen.lyrics.is-stage')) {
+      e.preventDefault();
+      leaveLyrics();
+      return;
+    }
+    if (e.code !== 'Space') return;
+    const t = e.target;
+    const tag = (t && t.tagName) || '';
+    if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag) || (t && t.isContentEditable)) return;
+    e.preventDefault();
+    togglePlay();
+  });
+
+  if (!history.state || !history.state.monet) {
+    try { history.replaceState({ monet: true, scroll: 0 }, '', location.href); } catch (err) { /* 忽略 */ }
+  }
+  bindPage();
 })();

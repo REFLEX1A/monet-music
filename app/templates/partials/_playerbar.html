@@ -1,7 +1,7 @@
 {% from "partials/_icons.html" import icon %}
 {% set np = now_playing if now_playing is defined and now_playing else none %}
 <footer class="playerbar" aria-label="播放控制条">
-  <a class="pb-now" href="{{ '/player/' ~ np.id if np else '/library' }}" data-pb-link aria-label="打开播放页：{{ np.title if np else '资料库' }}">
+  <a class="pb-now" href="{{ '/lyrics/' ~ np.id if np else '/library' }}" data-pb-link aria-label="打开歌词页：{{ np.title if np else '资料库' }}">
     <span class="pb-cover" data-pb-cover style="background-image:url('{{ np.cover if np else '' }}')"></span>
     <span class="pb-meta">
       <span class="pb-title" data-pb-title>{{ np.title if np else '还没有歌曲' }}</span>

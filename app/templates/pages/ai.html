@@ -2,7 +2,5 @@
 {% block title %}歌曲分析 · 一{% endblock %}
 {% block screen %}{% include "screens/_ai.html" %}{% endblock %}
 {% block data %}
-<script>
-window.MONET = { page: 'ai', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }}, aiEnabled: {{ ai_enabled|tojson }}, aiModel: {{ ai_model|tojson }} };
-</script>
+<script type="application/json" id="monet-data">{"page": "ai", "nowPlaying": {{ now_playing|tojson }}, "nextUrl": {{ next_url|tojson }}, "aiEnabled": {{ ai_enabled|tojson }}, "aiModel": {{ ai_model|tojson }}}</script>
 {% endblock %}

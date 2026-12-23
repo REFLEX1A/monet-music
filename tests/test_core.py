@@ -267,6 +267,13 @@ def test_pages_and_api_smoke():
         assert 'href="/player/1" data-track-id' not in library_html and 'href="/player/1" data-track-id' not in home.text
         assert 'class="nav-item" href="/lyrics"' not in library_html
 
+        # 底部播放栏里的歌曲指向全屏歌词页（单击播放栏歌曲进入歌词界面）
+        assert 'class="pb-now" href="/lyrics/1" data-pb-link' in home.text
+        assert 'class="pb-now" href="/lyrics/1" data-pb-link' in library_html
+        # 页面数据改成 application/json 数据块（SPA 导航时直接解析，不用 eval），不再用 window.MONET 内联脚本
+        assert '<script type="application/json" id="monet-data">' in home.text
+        assert "window.MONET" not in home.text
+
         lyrics_page = client.get("/lyrics/1")
         assert lyrics_page.status_code == 200
         assert "歌词 · 無能" in lyrics_page.text
@@ -276,6 +283,9 @@ def test_pages_and_api_smoke():
         assert "ly-doodle" in lyrics_page.text and "ly-blob" in lyrics_page.text
         assert "ly-style-grid" not in lyrics_page.text and "data-ly-panel" not in lyrics_page.text
         assert "歌词样式" not in lyrics_page.text and "data-ly-range" not in lyrics_page.text
+        # 歌词页全屏：舞台容器带 is-stage（固定盖住侧栏与播放条），顶部浮层有退出按钮
+        assert 'class="screen lyrics is-stage"' in lyrics_page.text
+        assert 'data-ly-back' in lyrics_page.text and 'ly-topbar' in lyrics_page.text
         assert client.get("/lyrics").status_code == 200
         assert client.get("/lyrics/9999").status_code == 404
 

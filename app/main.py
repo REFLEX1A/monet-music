@@ -231,7 +231,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.7.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.8.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

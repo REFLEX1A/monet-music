@@ -47,10 +47,10 @@
     </main>
     {% include "partials/_playerbar.html" %}
   </div>
+  {% block data %}{% endblock %}
 </div>
 
 <audio id="monet-audio" preload="auto"></audio>
-{% block data %}{% endblock %}
 <script src="/static/js/app.js"></script>
 </body>
 </html>

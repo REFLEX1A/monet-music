@@ -2,13 +2,11 @@
 {% block title %}{{ track.title }} · 一{% endblock %}
 {% block screen %}{% include "screens/_player.html" %}{% endblock %}
 {% block data %}
-<script>
-window.MONET = {
-  page: 'player',
-  track: {{ track|tojson }},
-  prevUrl: {{ ('/player/' ~ prev_track.id)|tojson }},
-  nextUrl: {{ ('/player/' ~ next_track.id)|tojson }},
-  favorite: {{ favorite|tojson }}
-};
-</script>
+<script type="application/json" id="monet-data">{
+  "page": "player",
+  "track": {{ track|tojson }},
+  "prevUrl": {{ ('/player/' ~ prev_track.id)|tojson }},
+  "nextUrl": {{ ('/player/' ~ next_track.id)|tojson }},
+  "favorite": {{ favorite|tojson }}
+}</script>
 {% endblock %}

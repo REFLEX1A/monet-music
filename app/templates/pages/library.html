@@ -2,7 +2,5 @@
 {% block title %}资料库 · 一{% endblock %}
 {% block screen %}{% include "screens/_library.html" %}{% endblock %}
 {% block data %}
-<script>
-window.MONET = { page: 'library', nowPlaying: {{ now_playing|tojson }}, nextUrl: {{ next_url|tojson }} };
-</script>
+<script type="application/json" id="monet-data">{"page": "library", "nowPlaying": {{ now_playing|tojson }}, "nextUrl": {{ next_url|tojson }}}</script>
 {% endblock %}

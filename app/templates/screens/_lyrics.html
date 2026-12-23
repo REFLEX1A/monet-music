@@ -1,5 +1,5 @@
 {% from "partials/_icons.html" import icon %}
-<div class="screen lyrics">
+<div class="screen lyrics{% if track %} is-stage{% endif %}">
 {% if not track %}
   <header class="page-head">
     <div>
@@ -12,17 +12,6 @@
     <a class="btn btn--tinted" href="/library">{{ icon('upload', 17) }}<span>去上传音乐</span></a>
   </section>
 {% else %}
-  <header class="page-head ly-head">
-    <div>
-      <p class="page-eyebrow">歌词 · {{ lyrics_label }}</p>
-      <h1 class="page-title">{{ track.title }}</h1>
-    </div>
-    <div class="head-actions">
-      <span class="pill-tag">{{ track.artist }} · {{ track.album }}</span>
-      <a class="btn btn--tinted btn--small" href="/player/{{ track.id }}">{{ icon('airplay', 15) }}<span>播放页</span></a>
-    </div>
-  </header>
-
   <div class="ly-root" data-lyrics-root data-synced="{{ 'true' if lyrics.synced else 'false' }}" data-source="{{ lyrics.source }}">
     <section class="ly-stage" data-ly-stage aria-label="动态歌词：{{ track.title }} - {{ track.artist }}">
       <!-- 滤镜：粉笔字粗糙边 + 颗粒镂空、手绘线条抖动、绿色色块水彩毛边 -->
@@ -131,6 +120,11 @@
 
       <div class="ly-tooth" aria-hidden="true"></div>
       <div class="ly-vignette" aria-hidden="true"></div>
+
+      <div class="ly-topbar">
+        <a class="ly-back" href="/library" data-ly-back aria-label="退出歌词，返回上一页">{{ icon('arrow-left', 17) }}<span>退出歌词</span></a>
+        <span class="ly-chip">{{ track.title }} · {{ lyrics_label }}</span>
+      </div>
 
       <div class="ly-dock">
         <div class="ly-pill ly-pill--main">
