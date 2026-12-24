@@ -939,7 +939,7 @@ body.is-lyrics-view .main { z-index: 70; }
 .fan-arrow--prev { left: clamp(0px, 1vw, 14px); }
 .fan-arrow--next { right: clamp(0px, 1vw, 14px); }
 
-/* 点进歌词时的离场：其它卡片与控件先退场，只留下选中的那张封面交给转场层放大 */
+/* 点进歌词时的离场：其它卡片与控件退场，选中的那张卡交给转场层先抬起悬浮 */
 .picker.is-picking .picker-head,
 .picker.is-picking .picker-foot,
 .picker.is-picking .fan-arrow,
@@ -951,7 +951,7 @@ body.is-lyrics-view .main { z-index: 70; }
 }
 .picker.is-picking .fan-card.is-active {
   opacity: 0;
-  transition: opacity 0.14s ease 0.06s;
+  transition: none;
 }
 
 .picker-foot {
@@ -1012,47 +1012,63 @@ body.is-lyrics-view .main { z-index: 70; }
 }
 .pick-count b { color: #ffffff; font-weight: 600; }
 
-/* 选歌台 → 歌词转场：把选中的封面固定到屏幕上放大铺满视口，换页后再淡出露出歌词舞台 */
+/* 选歌台 → 歌词的卡片转场：点中的封面先短暂悬浮，换页后飞到歌词页左侧卡面落位 */
 .pick-morph {
   position: fixed;
   z-index: 300;
   overflow: hidden;
   pointer-events: none;
-  background-color: #0c100d;
-  background-image: var(--morph-cover);
-  background-size: cover;
-  background-position: center;
+  background: #0c100d;
+  border: 1px solid color-mix(in srgb, var(--glow-hi) 68%, #ffffff 12%);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-    0 34px 90px -26px var(--morph-glow);
-  transform-origin: 0 0;
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 36px 80px -26px color-mix(in srgb, var(--glow) 88%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--glow) 58%, transparent),
+    0 0 72px -16px color-mix(in srgb, var(--glow) 70%, transparent);
+  transform-origin: 50% 50%;
   will-change: transform, opacity, border-radius;
   transition:
-    transform 0.58s var(--ease-out),
-    border-radius 0.58s var(--ease-out),
-    opacity 0.5s ease;
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.28s ease,
+    box-shadow 0.32s ease,
+    opacity 0.24s ease;
 }
-.pick-morph::before {           /* 取色着色：与选中卡的 fan-tint 一致 */
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(158deg,
-    color-mix(in srgb, var(--morph-glow) 86%, transparent) 0%,
-    color-mix(in srgb, var(--morph-glow) 74%, transparent) 36%,
-    color-mix(in srgb, var(--morph-glow-deep) 88%, transparent) 100%);
-  opacity: 0.8;
-  transition: opacity 0.5s ease;
+/* 转场层里搬来的是选中卡原来的内容：保持“点亮”状态，与选歌台选中卡一模一样 */
+.pick-morph .fan-cover { filter: none; transform: scale(1.05); }
+.pick-morph .fan-tint { opacity: 0.8; }
+.pick-morph .fan-glare { opacity: 0.8; }
+.pick-morph .fan-index {
+  opacity: 1;
+  background: color-mix(in srgb, var(--glow-deep) 68%, rgba(5, 8, 6, 0.4));
+  border-color: color-mix(in srgb, var(--glow-hi) 58%, transparent);
+  transition: opacity 0.24s ease;
 }
-.pick-morph::after {            /* 玻璃高光 */
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(112deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 20%, transparent 44%, rgba(255, 255, 255, 0.08) 100%),
-    linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0%, transparent 42%);
-  opacity: 0.62;
+.pick-morph .fan-caption { opacity: 1; transform: none; transition: opacity 0.24s ease; }
+
+/* 第一拍：短暂悬浮——卡片轻轻抬起、微微放大、微微前倾，辉光变亮变宽 */
+.pick-morph.is-lifting {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 52px 120px -28px color-mix(in srgb, var(--glow) 92%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--glow) 66%, transparent),
+    0 0 96px -14px color-mix(in srgb, var(--glow-hi) 78%, transparent);
 }
-.pick-morph.is-expanding::before { opacity: 0.72; }
+/* 第二拍：飞向歌词页左侧叠放封面最前的那张（.ly-sheet--1）；曲名与序号在飞行途中淡出，落位时与卡面一致 */
+.pick-morph.is-flying {
+  transition:
+    transform 0.56s cubic-bezier(0.2, 0.82, 0.24, 1),
+    border-radius 0.56s cubic-bezier(0.2, 0.82, 0.24, 1),
+    box-shadow 0.56s ease,
+    opacity 0.24s ease;
+  border-color: color-mix(in srgb, var(--glow-hi) 62%, #ffffff 12%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 34px 76px -28px color-mix(in srgb, var(--glow) 80%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--glow) 48%, transparent),
+    0 0 64px -16px color-mix(in srgb, var(--glow) 62%, transparent);
+}
+.pick-morph.is-flying .fan-caption,
+.pick-morph.is-flying .fan-index { opacity: 0; }
 .pick-morph.is-revealing { opacity: 0; }
 
 .picker-empty {
@@ -1359,13 +1375,21 @@ body.is-lyrics-view .main { z-index: 70; }
   color: var(--ly-ink);
 }
 .ly-stage.is-instrumental { --ly-ink: #f5f6ef; }
-/* 从选歌台进入：封面转场散开后，歌词舞台由虚焦放大落定 */
-body.is-lyrics-enter .ly-stage { animation: ly-stage-in 1s var(--ease-out) both; }
-@keyframes ly-stage-in {
-  0% { opacity: 0; transform: scale(1.055); filter: blur(14px); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: none; filter: blur(0); }
-}
+/* 从选歌台进入：卡片飞向左边的途中，舞台背景先亮、歌词窗与控件错峰落定；左侧最前的卡面等转场卡落位再显形 */
+body.is-lyrics-enter .ly-stage { animation: ly-stage-fade 0.5s ease both; }
+@keyframes ly-stage-fade { from { opacity: 0; } }
+body.is-lyrics-enter .ly-panel { animation: ly-panel-in 0.72s var(--ease-out) 0.1s both; }
+@keyframes ly-panel-in { from { opacity: 0; transform: translateX(30px); } }
+body.is-lyrics-enter .ly-topbar { animation: ly-bar-in 0.6s var(--ease-out) 0.34s both; }
+@keyframes ly-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } }
+body.is-lyrics-enter .ly-dock { animation: ly-dock-in 0.6s var(--ease-out) 0.42s both; }
+@keyframes ly-dock-in { from { opacity: 0; transform: translateX(-50%) translateY(14px); } }
+body.is-lyrics-enter .ly-info { animation: ly-ui-in 0.6s var(--ease-out) 0.46s both; }
+@keyframes ly-ui-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes ly-fan-in { from { opacity: 0; } }
+body.is-lyrics-enter .ly-sheet:not(.ly-sheet--1) { animation: ly-fan-in 0.65s ease 0.42s both; }
+body.is-lyrics-enter .ly-stack .ly-sheet--1 { opacity: 0; transition: none; }
+body.is-lyrics-enter.is-card-landed .ly-stack .ly-sheet--1 { opacity: 1; transition: opacity 0.26s ease; }
 
 /* 背景层 */
 .ly-ambient {

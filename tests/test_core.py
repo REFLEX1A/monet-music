@@ -646,13 +646,18 @@ def test_home_picker_fan_and_lyrics_glass_stage():
 
 
 def test_picker_morph_transition_and_first_line_wait_state():
-    """交互契约：选歌台点封面进歌词走封面放大转场；歌词首句在时间戳之前以等待态预显，到点原地高亮。"""
+    """交互契约：选歌台点封面进歌词时卡片先短暂悬浮、换页后飞到左侧卡面落位；歌词首句在时间戳之前以等待态预显，到点原地高亮。"""
     js = (config.STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
     css = (config.STATIC_DIR / "css" / "desktop.css").read_text(encoding="utf-8")
-    # 选歌台 → 歌词：点击居中封面时把卡片交给转场层，页面切换前至少等转场播完
-    assert "morph: card" in js and "startPickerMorph" in js and "MORPH_SWAP_MS" in js
+    # 选歌台 → 歌词：转场层克隆选中卡内容 → 抬起悬浮（is-lifting）→ 换页后量左侧 .ly-sheet--1 的位置飞过去（is-flying）→ 落位交叉溶解（is-card-landed）
+    assert "morph: card" in js and "startPickerMorph" in js and "MORPH_SWAP_MS" in js and "MORPH_FLY_MS" in js
+    assert "is-lifting" in js and "is-flying" in js and "is-card-landed" in js
+    assert "ly-stack .ly-sheet--1" in js and "el.innerHTML = sleeve.innerHTML" in js
     assert "is-lyrics-enter" in js and "is-revealing" in js
-    assert ".pick-morph" in css and ".picker.is-picking" in css and "ly-stage-in" in css
+    assert ".pick-morph" in css and ".picker.is-picking" in css
+    assert ".pick-morph.is-lifting" in css and ".pick-morph.is-flying" in css
+    assert "ly-stage-fade" in css and "is-card-landed .ly-stack .ly-sheet--1" in css
+    assert "ly-stage-in" not in css and "is-expanding" not in js
     # 主界面小玻璃信息卡的样式与事件都已清掉
     assert ".pick-tile" not in css and "data-pick-go" not in js and "data-pick-title" not in js
     # 歌词首句：前奏阶段不再是一片空白，而是以 is-wait 等待态预显第一句；到点去掉等待态加 is-in

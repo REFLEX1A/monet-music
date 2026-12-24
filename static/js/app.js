@@ -256,8 +256,11 @@
     }
   }
 
-  // ── 选歌台 → 歌词的封面转场：把选中的封面固定到屏幕上放大铺满视口，换页后再淡出露出歌词舞台 ──
-  const MORPH_SWAP_MS = 430;
+  // ── 选歌台 → 歌词的卡片转场：点中的封面先短暂悬浮，换页后飞到歌词页左侧的卡面落位 ──
+  const MORPH_LIFT_MS = 280;   // 悬浮抬起
+  const MORPH_HOLD_MS = 200;   // 悬浮停一下
+  const MORPH_SWAP_MS = MORPH_LIFT_MS + MORPH_HOLD_MS;
+  const MORPH_FLY_MS = 560;    // 飞向左侧卡面（与 desktop.css 里 .is-flying 的过渡时长一致）
   function prefersReducedMotion() {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
@@ -268,6 +271,8 @@
     if (!rect.width || !rect.height) return null;
     const picker = card.closest('[data-picker]');
     const startedAt = performance.now();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
     const el = document.createElement('div');
     el.className = 'pick-morph';
     el.setAttribute('aria-hidden', 'true');
@@ -276,23 +281,22 @@
     el.style.width = `${rect.width}px`;
     el.style.height = `${rect.height}px`;
     el.style.borderRadius = `${Math.min(24, rect.width * 0.11).toFixed(1)}px`;
-    el.style.setProperty('--morph-cover', `url("${card.dataset.cover || ''}")`);
+    // 把选中卡的封面 / 着色 / 高光 / 序号 / 曲名原样搬进转场层，抬起来的那张就是点中的那张卡
     const cs = card.style;
-    el.style.setProperty('--morph-glow', cs.getPropertyValue('--glow').trim() || '#8fe05a');
-    el.style.setProperty('--morph-glow-hi', cs.getPropertyValue('--glow-hi').trim() || '#d9f5b4');
-    el.style.setProperty('--morph-glow-deep', cs.getPropertyValue('--glow-deep').trim() || '#3f7a24');
+    el.style.setProperty('--cover', cs.getPropertyValue('--cover').trim() || `url("${card.dataset.cover || ''}")`);
+    el.style.setProperty('--glow', cs.getPropertyValue('--glow').trim() || '#8fe05a');
+    el.style.setProperty('--glow-hi', cs.getPropertyValue('--glow-hi').trim() || '#d9f5b4');
+    el.style.setProperty('--glow-deep', cs.getPropertyValue('--glow-deep').trim() || '#3f7a24');
+    el.innerHTML = sleeve.innerHTML;
     document.body.appendChild(el);
     if (picker) picker.classList.add('is-picking');
 
-    // FLIP：从卡片原来的位置 / 大小，放大到铺满整个视口
-    const sx = window.innerWidth / rect.width;
-    const sy = window.innerHeight / rect.height;
+    // 第一拍：短暂悬浮——卡片从原位轻轻抬起、微微放大，辉光跟着变亮
     let raf = 0;
     raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
-        el.classList.add('is-expanding');
-        el.style.transform = `translate3d(${-rect.left}px, ${-rect.top}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-        el.style.borderRadius = '0px';
+        el.classList.add('is-lifting');
+        el.style.transform = 'translate3d(0, -18px, 0) rotate(0deg) scale(1.055)';
       });
     });
 
@@ -309,14 +313,55 @@
         closed = true;
         cleanup();
       },
-      // 新页面已经挂上：歌词舞台在转场层后面落定，转场层淡出收尾
+      // 新页面已经挂上：卡片从悬浮处飞向歌词页左侧叠放封面最前的那张（.ly-sheet--1），落位后与真实卡面交叉溶解
       reveal() {
         if (closed) return;
         closed = true;
+        const mainEl = $('.main');
+        const sheet = mainEl ? mainEl.querySelector('.ly-stack .ly-sheet--1') : null;
+        let target = null;
+        if (sheet) {
+          const box = sheet.getBoundingClientRect();
+          // .ly-sheet--1 自身带 scale(1.02)：用布局尺寸还原它实际看到的大小
+          const tw = (sheet.offsetWidth || box.width * 0.98) * 1.02;
+          const th = (sheet.offsetHeight || box.height * 0.98) * 1.02;
+          if (box.width > 1 && box.height > 1 && tw > 1 && th > 1) {
+            target = {
+              x: box.left + box.width / 2 - cx,
+              y: box.top + box.height / 2 - cy,
+              sx: tw / rect.width,
+              sy: th / rect.height,
+              radius: parseFloat(getComputedStyle(sheet).borderTopLeftRadius) || 22,
+            };
+          }
+        }
+        if (target) {
+          const sc = (target.sx + target.sy) / 2;
+          el.classList.remove('is-lifting');
+          el.classList.add('is-flying');
+          // 目标卡面带 -2deg 倾角：转场卡也转到同样的角度与大小，落位时与真实卡面完全重合
+          el.style.transform = `translate3d(${target.x.toFixed(1)}px, ${target.y.toFixed(1)}px, 0) rotate(-2deg) scale(${target.sx.toFixed(4)}, ${target.sy.toFixed(4)})`;
+          el.style.borderRadius = `${(target.radius / sc).toFixed(1)}px`;
+          document.body.classList.add('is-lyrics-enter');
+          setTimeout(() => {
+            if (!el.isConnected) return;
+            document.body.classList.add('is-card-landed');
+            el.classList.add('is-revealing');
+            setTimeout(() => {
+              el.remove();
+              document.body.classList.remove('is-lyrics-enter', 'is-card-landed');
+            }, 420);
+          }, MORPH_FLY_MS);
+          return;
+        }
+        // 兜底：没量到左侧卡面（布局异常）就只淡出转场卡
         document.body.classList.add('is-lyrics-enter');
+        document.body.classList.add('is-card-landed');
         el.classList.add('is-revealing');
-        setTimeout(() => el.remove(), 900);
-        setTimeout(() => document.body.classList.remove('is-lyrics-enter'), 1500);
+        setTimeout(() => {
+          el.remove();
+          document.body.classList.remove('is-lyrics-enter', 'is-card-landed');
+        }, 420);
       },
     };
   }
@@ -328,7 +373,7 @@
     if (opts.pop) {
       // 后退 / 前进：清掉可能还停在屏幕上的转场层
       $$('.pick-morph').forEach((node) => node.remove());
-      document.body.classList.remove('is-lyrics-enter');
+      document.body.classList.remove('is-lyrics-enter', 'is-card-landed');
     }
     const seq = ++navSeq;
     const wasPlaying = !audio.paused && !audio.ended;
@@ -348,7 +393,7 @@
     }
     if (seq !== navSeq) { if (morph) morph.cancel(); return; }
     if (morph) {
-      // 封面放大走到位再换页：接口再快也至少让这段转场播完
+      // 卡片悬浮到位再换页：接口再快也至少让悬浮这一拍播完
       const left = MORPH_SWAP_MS - (performance.now() - morph.startedAt);
       if (left > 0) await new Promise((r) => setTimeout(r, left));
       if (seq !== navSeq) { morph.cancel(); return; }
@@ -369,7 +414,6 @@
       history.pushState({ monet: true, scroll: 0, from: fromUrl }, '', url);
     }
 
-    if (morph) document.body.classList.add('is-lyrics-enter');
     app.className = nextApp.className;
     app.innerHTML = nextApp.innerHTML;
     if (doc.title) document.title = doc.title;
