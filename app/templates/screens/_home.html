@@ -1,74 +1,113 @@
 {% from "partials/_icons.html" import icon %}
 <div class="screen home">
-  <header class="page-head">
-    <div>
-      <p class="page-eyebrow">{{ today_label }}</p>
-      <h1 class="page-title">现在就听</h1>
-    </div>
-    <form class="field search-box" action="/library" method="get" role="search">
-      {{ icon('search', 18) }}
-      <input type="search" name="q" placeholder="搜索歌曲、艺人、专辑" aria-label="搜索曲库" autocomplete="off">
-      <button class="btn btn--plain btn--small" type="submit">搜索</button>
-    </form>
-  </header>
+  <section class="picker"
+           data-picker
+           data-total="{{ tracks|length }}"
+           data-active-id="{{ active_id }}"
+           {% if active and active.glass %}style="--pick-glow: {{ active.glass.glow }}; --pick-glow-hi: {{ active.glass['glow-hi'] }}; --pick-glow-deep: {{ active.glass['glow-deep'] }}; --pick-glow-soft: {{ active.glass['glow-soft'] }}; --pick-tint: {{ active.glass.tint }}; --pick-edge: {{ active.glass.edge }};"{% endif %}>
+    <header class="picker-head">
+      <div class="picker-title-wrap">
+        <p class="picker-eyebrow"><span class="picker-pulse" aria-hidden="true"></span>现在就听 · {{ today_label }}</p>
+        <h1 class="picker-title">今晚，听哪一首？</h1>
+      </div>
+      <div class="picker-tools">
+        <form class="field picker-search" action="/library" method="get" role="search">
+          {{ icon('search', 17) }}
+          <input type="search" name="q" placeholder="搜索歌曲、艺人、专辑" aria-label="搜索曲库" autocomplete="off">
+          <button class="btn btn--plain btn--small" type="submit">搜索</button>
+        </form>
+        <a class="picker-upload" href="/library">{{ icon('upload', 15) }}<span>上传音乐 · 任意格式</span></a>
+      </div>
+    </header>
 
-  <div class="home-columns">
-    <div class="home-main">
-      <div class="section-head">
-        <h2>最近播放</h2>
-        <a class="more" href="/library">全部曲库 {{ icon('arrow-right', 14) }}</a>
-      </div>
-      <div class="recent-row">
-        {% for t in recent %}
-        <a class="album-card" href="/lyrics/{{ t.id }}">
-          <div class="album-art" style="background-image:url('{{ t.cover }}')">
-            <span class="play-badge" aria-hidden="true">{{ icon('play', 15) }}</span>
-          </div>
-          <p class="album-name">{{ t.title }}</p>
-          <p class="album-artist">{{ t.artist }} · {{ t.audio|fmt_label }}</p>
-        </a>
-        {% endfor %}
+    {% if active %}
+    <div class="fan-stage" data-fan-stage>
+      <div class="fan-ambient" aria-hidden="true">
+        <span class="fan-stars"></span>
+        <svg class="fan-arc" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice">
+          <path d="M-40 470C210 120 470 26 600 26s390 94 640 444" fill="none" stroke="var(--pick-glow)" stroke-opacity=".26" stroke-width="1.3"/>
+          <path d="M60 520C270 220 480 96 600 96s330 124 540 424" fill="none" stroke="var(--pick-glow)" stroke-opacity=".12" stroke-width="1"/>
+          <circle cx="600" cy="26" r="4" fill="var(--pick-glow-hi)" opacity=".9"/>
+          <circle cx="600" cy="26" r="15" fill="none" stroke="var(--pick-glow)" stroke-opacity=".45"/>
+        </svg>
+        <span class="fan-glow"></span>
+        <span class="fan-floor"></span>
       </div>
 
-      <div class="section-head">
-        <h2>为你推荐</h2>
-        <span class="pill-tag pill-tag--accent">曲库推荐</span>
-      </div>
-      <div class="card list-card">
-        {% for item in recommended %}
-        {% set t = item.track %}
-        <a class="track-row {{ 'is-playing' if now_playing and t.id == now_playing.id else '' }}" href="/lyrics/{{ t.id }}" data-track-id="{{ t.id }}">
-          <span class="track-thumb" style="background-image:url('{{ t.cover }}')"></span>
-          <span class="track-main">
-            <span class="track-title">{{ t.title }}</span>
-            <span class="track-sub">{{ t.artist }} · {{ item.reason }}</span>
+      <button class="fan-arrow fan-arrow--prev" type="button" data-pick-prev aria-label="上一首">
+        {{ icon('arrow-left', 20) }}
+      </button>
+
+      <div class="fan-deck" data-fan-deck role="listbox" aria-label="选择歌曲">
+        {% for t in fan_tracks %}
+        <button class="fan-card{% if t.id == active_id %} is-active{% endif %}"
+                type="button"
+                role="option"
+                data-fan-card
+                data-track-id="{{ t.id }}"
+                data-no="{{ '%02d'|format(t.no) }}"
+                data-total="{{ '%02d'|format(t.total) }}"
+                data-title="{{ t.title }}"
+                data-artist="{{ t.artist }}"
+                data-album="{{ t.album }}"
+                data-duration="{{ t.duration_sec|mmss }}"
+                data-format="{{ t.fmt }}"
+                data-cover="{{ t.cover }}"
+                data-seed="{{ t.seed_hex }}"
+                data-lyrics-url="/lyrics/{{ t.id }}"
+                aria-selected="{{ 'true' if t.id == active_id else 'false' }}"
+                aria-label="{{ t.title }} — {{ t.artist }}"
+                {% if t.glass %}style="--cover: url('{{ t.cover }}'); --glow: {{ t.glass.glow }}; --glow-hi: {{ t.glass['glow-hi'] }}; --glow-deep: {{ t.glass['glow-deep'] }}; --glow-soft: {{ t.glass['glow-soft'] }};"{% endif %}>
+          <span class="fan-sleeve">
+            <span class="fan-cover" aria-hidden="true"></span>
+            <span class="fan-tint" aria-hidden="true"></span>
+            <span class="fan-glare" aria-hidden="true"></span>
+            <span class="fan-index" aria-hidden="true">{{ '%02d'|format(t.no) }}</span>
+            <span class="fan-caption" aria-hidden="true">
+              <b>{{ t.title }}</b>
+              <i>{{ t.artist }}</i>
+            </span>
           </span>
-          <span class="fmt-chip">{{ t.audio|fmt_label }}</span>
-          <span class="track-dur">{{ t.duration_sec|mmss }}</span>
-          <span class="play-dot" aria-hidden="true">{{ icon('play', 13) }}</span>
-        </a>
+        </button>
         {% endfor %}
       </div>
+
+      <button class="fan-arrow fan-arrow--next" type="button" data-pick-next aria-label="下一首">
+        {{ icon('arrow-right', 20) }}
+      </button>
+
+      <a class="pick-tile" href="/lyrics/{{ active.id }}" data-pick-go aria-label="播放并进入歌词：{{ active.title }}">
+        <span class="pick-tile-top">
+          <span class="pick-kicker"><i aria-hidden="true"></i>已选中 <em data-pick-no>{{ '%02d'|format(active.no) }}</em> / <span data-pick-total>{{ '%02d'|format(active.total) }}</span></span>
+          <span class="pick-arrow" aria-hidden="true">{{ icon('arrow-right', 17) }}</span>
+        </span>
+        <strong class="pick-title{% if active.title|length > 10 %} is-long{% endif %}" data-pick-title>{{ active.title }}</strong>
+        <span class="pick-artist" data-pick-artist>{{ active.artist }}</span>
+        <span class="pick-meta">
+          <span data-pick-dur>{{ active.duration_sec|mmss }}</span>
+          <span class="pick-dot" aria-hidden="true"></span>
+          <span data-pick-fmt>{{ active.fmt }}</span>
+          <span class="pick-dot" aria-hidden="true"></span>
+          <span class="pick-seed"><i data-pick-swatch aria-hidden="true"></i><code data-pick-seed>{{ active.seed_hex }}</code></span>
+        </span>
+        <span class="pick-go"><span data-pick-go-label>播放并进入歌词</span>{{ icon('arrow-right', 15) }}</span>
+      </a>
     </div>
 
-    <aside class="home-side">
-      {% if now_playing %}
-      <a class="card now-card" href="/lyrics/{{ now_playing.id }}">
-        <span class="now-cover" style="background-image:url('{{ now_playing.cover }}')"></span>
-        <span class="now-main">
-          <small>正在播放</small>
-          <strong>{{ now_playing.title }}</strong>
-          <em>{{ now_playing.artist }} · {{ now_playing.audio|fmt_label }}</em>
-        </span>
-        <span class="now-go" aria-hidden="true">{{ icon('play', 16) }}</span>
-      </a>
-      {% endif %}
-
-      <section class="card quick-card">
-        <h3>本地音乐库</h3>
-        <p>支持上传<strong>任意格式</strong>音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / OPUS / AIFF / APE / WV / WMA 等），浏览器不能直接播放的会自动转成 FLAC。文件保存在本机 <b>data/music</b>，离线也能听。</p>
-        <a class="btn btn--tinted" href="/library">{{ icon('upload', 17) }}<span>去上传音乐</span></a>
-      </section>
-    </aside>
-  </div>
+    <footer class="picker-foot">
+      <div class="pick-dots" data-pick-dots aria-hidden="true">
+        {% for t in tracks %}<i class="{{ 'is-on' if t.id == active_id else '' }}"></i>{% endfor %}
+      </div>
+      <p class="pick-hint"><kbd>←</kbd><kbd>→</kbd> 或左右滑动翻动封面，点击选中，再点一次进入歌词</p>
+      <span class="pick-count"><b data-pick-count>{{ '%02d'|format(active.no) }}</b> / {{ '%02d'|format(tracks|length) }}</span>
+    </footer>
+    {% else %}
+    <div class="picker-empty card">
+      <span class="picker-empty-ic" aria-hidden="true">{{ icon('library', 30) }}</span>
+      <h2>曲库还是空的</h2>
+      <p>上传一首歌开始聆听：支持<strong>任意格式</strong>音乐（MP3 / FLAC / WAV / M4A / AAC / OGG / OPUS / AIFF / APE / WV / WMA 等），文件只保存在本机。</p>
+      <a class="btn btn--prominent" href="/library">{{ icon('upload', 17) }}<span>去上传音乐</span></a>
+    </div>
+    {% endif %}
+  </section>
 </div>

@@ -77,6 +77,38 @@ def _theme_slug(preferred: str | None = None) -> str:
     return next(iter(pal), "")
 
 
+def _accent_for(slug: str | None = None) -> dict:
+    """当前主题的暗色强调色（玻璃界面固定深色，不随系统外观切换）。
+
+    以服务端内联变量的形式写进 .app，避免浅色系统下 themes.css 的亮色强调色落到黑底上。
+    """
+    pal = palettes().get(slug or "") if slug else None
+    if not pal:
+        pal = next(iter(palettes().values()), None)
+    if not pal:
+        return {}
+    dark = pal["dark"]
+    return {k: dark[k] for k in ("seed", "accent", "accent-text", "accent-fill", "accent-on")}
+
+
+def _glass_for(track: dict | None) -> dict | None:
+    """曲目的玻璃界面发光配色（旧 palettes.json 没有 glass 字段时按种子色即时补算）。"""
+    if not track:
+        return None
+    pal = palettes().get(track["slug"])
+    seed = (pal or {}).get("seed")
+    if seed is None:
+        cover = config.ROOT / str(track.get("cover") or "").lstrip("/")
+        if not cover.exists():
+            return None
+        seed = palette.extract_seed(cover)
+    if pal is not None:
+        if "glass" not in pal:
+            pal["glass"] = palette.glass_scheme(seed)
+        return pal["glass"]
+    return palette.glass_scheme(seed)
+
+
 def _stage_for(track: dict | None) -> dict | None:
     """全屏歌词舞台的封面取色（色相派生）：优先用缓存，缓存里缺 stage 时按封面即时补算。"""
     if not track:
@@ -123,16 +155,41 @@ def _next_url(track: dict | None) -> str:
 # ────────────────────────── 页面上下文 ──────────────────────────
 
 def home_context() -> dict:
+    """选歌台：所有曲目做成可翻动的封面扇面，当前曲目（正在播放或第一首）居中高亮。"""
     tracks = library.all_tracks()
     now = _now_playing()
     featured = now or (tracks[0] if tracks else None)
-    recent = library.recent_tracks(4) or tracks[:4]
-    recommended = [{"track": t, "reason": _reco_reason(t)} for t in tracks[:4]]
+    active_id = featured["id"] if featured else 0
+
+    # 曲目不足 7 首时把列表重复几轮，扇面两侧才不会空荡（重复卡片只是同一首歌的镜像）
+    repeat = 5 if 0 < len(tracks) < 7 else 1
+    fan_tracks = []
+    for _ in range(repeat):
+        for idx, t in enumerate(tracks, start=1):
+            glass = _glass_for(t) or {}
+            seed = (palettes().get(t["slug"]) or {}).get("seed") or {}
+            fan_tracks.append({
+                **t,
+                "no": idx,
+                "total": len(tracks),
+                "seed_hex": seed.get("hex", ""),
+                "glass": glass,
+                "fmt": _fmt_label(t["audio"]),
+            })
+
+    theme_slug = _theme_slug(featured["slug"] if featured else None)
+    stage = _stage_for(featured)
+    glass = _glass_for(featured) or {}
     return {
-        "recent": recent,
-        "recommended": recommended,
+        "tracks": tracks,
+        "fan_tracks": fan_tracks,
+        "active": next((t for t in fan_tracks if t["id"] == active_id), None),
+        "active_id": active_id,
         "now_playing": now,
-        "theme_slug": _theme_slug(featured["slug"] if featured else None),
+        "theme_slug": theme_slug,
+        "accent": _accent_for(theme_slug),
+        "picker_glass": glass,
+        "picker_seed": ((palettes().get(featured["slug"]) if featured else None) or {}).get("seed", {}).get("hex", ""),
         "today_label": _today_label(),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
@@ -152,6 +209,7 @@ def player_context(track_id: int) -> dict | None:
         "back": library.track_stats(track_id),
         "now_playing": _now_playing(),
         "theme_slug": track["slug"],
+        "accent": _accent_for(track["slug"]),
         "next_url": f"/player/{next_track['id']}",
         "prev_url": f"/player/{prev_track['id']}",
     }
@@ -172,6 +230,8 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
     source_lang = translation.detect_language(texts) if texts else ""
     default_lang = translation.default_target(source_lang)
     saved = translation.cached_all(track["id"], texts) if (track and texts) else {}
+    theme_slug = _theme_slug(track["slug"] if track else None)
+    pal = palettes().get(track["slug"]) if track else None
     return {
         "track": track,
         "lyrics": data,
@@ -179,8 +239,12 @@ def lyrics_context(track_id: int | None = None) -> dict | None:
         "prev_track": prev_track,
         "next_track": next_track,
         "now_playing": track or _now_playing(),
-        "theme_slug": _theme_slug(track["slug"] if track else None),
+        "theme_slug": theme_slug,
+        "accent": _accent_for(theme_slug),
         "stage": _stage_for(track),
+        "glass": _glass_for(track),
+        "seed_hex": ((pal or {}).get("seed") or {}).get("hex", ""),
+        "fmt": _fmt_label(track["audio"]) if track else "",
         "next_url": f"/lyrics/{next_track['id']}" if next_track else "/lyrics",
         "prev_url": f"/lyrics/{prev_track['id']}" if prev_track else "/lyrics",
         "langs": translation.public_languages(),
@@ -213,6 +277,7 @@ def library_context(q: str | None = None) -> dict:
         "query": query,
         "now_playing": now,
         "theme_slug": _theme_slug(),
+        "accent": _accent_for(_theme_slug()),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
     }
@@ -223,6 +288,7 @@ def report_context() -> dict:
     return {
         "r": analytics.weekly_report(),
         "theme_slug": _theme_slug(),
+        "accent": _accent_for(_theme_slug()),
         "now_playing": now,
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
@@ -240,6 +306,7 @@ def ai_context(track_id: int | None = None) -> dict:
         selected = now or (tracks[0] if tracks else None)
     analysis = song_analysis.preview(selected) if selected else None
     settings = config.get_ai_settings()
+    theme_slug = _theme_slug(selected["slug"] if selected else None)
     return {
         "tracks": tracks,
         "selected": selected,
@@ -250,7 +317,8 @@ def ai_context(track_id: int | None = None) -> dict:
         "ai_source": settings["source"],
         "ai_presets": config.AI_PRESETS,
         "now_playing": now or selected,
-        "theme_slug": _theme_slug(selected["slug"] if selected else None),
+        "theme_slug": theme_slug,
+        "accent": _accent_for(theme_slug),
         "next_url": _next_url(now),
         "prev_url": _next_url(now),
     }
@@ -264,7 +332,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="一 · 本地音乐播放器", version="0.11.0", lifespan=lifespan)
+app = FastAPI(title="一 · 本地音乐播放器", version="0.12.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 # 本地导入的音乐（scripts/import_music.py）直接挂载 data/music 提供播放，不复制、不转码
 config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)

@@ -13,123 +13,25 @@
   </section>
 {% else %}
   <div class="ly-root" data-lyrics-root data-synced="{{ 'true' if lyrics.synced else 'false' }}" data-source="{{ lyrics.source }}">
-    <section class="ly-stage{% if not lyrics.lines %} is-instrumental{% endif %}" data-ly-stage aria-label="{% if lyrics.lines %}动态歌词{% else %}纯音乐{% endif %}：{{ track.title }} - {{ track.artist }}"{% if stage %} style="{% for k, v in stage.items() %}--ly-{{ k }}: {{ v }};{% endfor %}"{% endif %}>
-      <!-- 滤镜：粉笔字粗糙边 + 颗粒镂空、手绘线条抖动、绿色色块水彩毛边 -->
-      <svg class="ly-defs" width="0" height="0" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id="ly-chalk" x="-8%" y="-16%" width="116%" height="132%" color-interpolation-filters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.014 0.019" numOctaves="2" seed="5" result="wob"/>
-            <feDisplacementMap in="SourceGraphic" in2="wob" scale="10" xChannelSelector="R" yChannelSelector="G" result="rough"/>
-            <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="2" seed="9" result="grain"/>
-            <feDisplacementMap in="rough" in2="grain" scale="3" xChannelSelector="R" yChannelSelector="G" result="fuzzy"/>
-            <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4.6 0 0 0 -1.42" result="mask"/>
-            <feComposite in="fuzzy" in2="mask" operator="in" result="chalk"/>
-            <feGaussianBlur in="chalk" stdDeviation="4.5" result="soft"/>
-            <feColorMatrix in="soft" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.72 0" result="halo"/>
-            <feMerge>
-              <feMergeNode in="halo"/>
-              <feMergeNode in="chalk"/>
-            </feMerge>
-          </filter>
-          <filter id="ly-wob" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.013 0.019" numOctaves="2" seed="11" result="wob"/>
-            <feDisplacementMap in="SourceGraphic" in2="wob" scale="15" xChannelSelector="R" yChannelSelector="G"/>
-          </filter>
-          <filter id="ly-chalkline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.015 0.021" numOctaves="2" seed="7" result="wob"/>
-            <feDisplacementMap in="SourceGraphic" in2="wob" scale="11" xChannelSelector="R" yChannelSelector="G" result="a"/>
-            <feTurbulence type="fractalNoise" baseFrequency="0.48" numOctaves="2" seed="3" result="grain"/>
-            <feDisplacementMap in="a" in2="grain" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
-          </filter>
-          <filter id="ly-brownline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="17" result="wob"/>
-            <feDisplacementMap in="SourceGraphic" in2="wob" scale="18" xChannelSelector="R" yChannelSelector="G" result="a"/>
-            <feTurbulence type="fractalNoise" baseFrequency="0.42" numOctaves="2" seed="4" result="grain"/>
-            <feDisplacementMap in="a" in2="grain" scale="4" xChannelSelector="R" yChannelSelector="G"/>
-          </filter>
-          <filter id="ly-blob-edge" x="-22%" y="-22%" width="144%" height="144%" color-interpolation-filters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.018 0.022" numOctaves="3" seed="5" result="n1"/>
-            <feDisplacementMap in="SourceGraphic" in2="n1" scale="30" xChannelSelector="R" yChannelSelector="G" result="d1"/>
-            <feTurbulence type="fractalNoise" baseFrequency="0.52" numOctaves="2" seed="9" result="n2"/>
-            <feDisplacementMap in="d1" in2="n2" scale="9" xChannelSelector="R" yChannelSelector="G"/>
-          </filter>
-        </defs>
-      </svg>
-
-      <div class="ly-camera" data-ly-camera aria-hidden="true">
-        <div class="ly-drift">
-          <div class="ly-base"></div>
-          <div class="ly-grid ly-grid--a"></div>
-          <div class="ly-grid ly-grid--b"></div>
-          <div class="ly-dots"></div>
-
-          <!-- 棕色底纹涂鸦：圆环、十字、弧线 -->
-          <svg class="ly-doodle ly-doodle--brown" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
-            <g fill="none" stroke="var(--ly-line)" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-brownline)">
-              <circle cx="688" cy="248" r="176" stroke-width="26"/>
-              <circle cx="884" cy="408" r="146" stroke-width="23"/>
-              <path d="M468 288h88M512 244v88" stroke-width="22"/>
-              <path d="M556 176l40-32 40 32M596 144v78" stroke-width="18"/>
-              <path d="M24 566A240 240 0 0 1 262 326" stroke-width="24"/>
-              <path d="M318 92c28-24 58-24 82 0s54 24 82 0" stroke-width="18"/>
-              <path d="M822 92q34 28 70 0t70 0" stroke-width="16"/>
-              <path d="M118 168l152-60 72 130-152 60z" stroke-width="14" opacity="0.75"/>
-            </g>
-          </svg>
-
-          <!-- 绿色水彩色块 -->
-          <div class="ly-blobs">
-            <span class="ly-blob ly-blob--1"><i></i></span>
-            <span class="ly-blob ly-blob--2"><i></i></span>
-            <span class="ly-blob ly-blob--3"><i></i></span>
-          </div>
-
-          <!-- 粉笔涂鸦：大圆弧、同心弧、勾号、白点 -->
-          <svg class="ly-doodle ly-doodle--chalk" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice">
-            <g fill="none" stroke="var(--ly-chalk)" stroke-linecap="round" stroke-linejoin="round" filter="url(#ly-chalkline)">
-              <path d="M908 88A214 214 0 1 1 742 276" stroke-width="7"/>
-              <path d="M968 128A236 236 0 0 1 812 488" stroke-width="4" opacity="0.55"/>
-              <path d="M754 618A172 172 0 0 1 996 516" stroke-width="6.5"/>
-              <path d="M800 622A124 124 0 0 1 998 556" stroke-width="4.5" opacity="0.82"/>
-              <path d="M846 628A80 80 0 0 1 1000 592" stroke-width="3.4" opacity="0.62"/>
-              <path d="M906 334l20 46 28-58" stroke-width="6.5"/>
-              <path d="M944 212l18 42 24-52" stroke-width="5" opacity="0.72"/>
-              <path d="M-16 476Q190 368 408 468" stroke-width="7.5"/>
-              <path d="M38 544Q198 458 376 536" stroke-width="4.4" opacity="0.66"/>
-              <path d="M700 418l94 86M794 412l-92 94" stroke-width="7" opacity="0.8"/>
-            </g>
-            <g fill="var(--ly-chalk)" filter="url(#ly-wob)">
-              <circle cx="92" cy="150" r="26"/>
-              <circle cx="68" cy="216" r="14"/>
-              <circle cx="860" cy="452" r="15"/>
-              <circle cx="238" cy="82" r="9" opacity="0.85"/>
-              <circle cx="634" cy="562" r="8" opacity="0.7"/>
-            </g>
-          </svg>
-        </div>
+    <section class="ly-stage{% if not lyrics.lines %} is-instrumental{% endif %}" data-ly-stage aria-label="{% if lyrics.lines %}动态歌词{% else %}纯音乐{% endif %}：{{ track.title }} - {{ track.artist }}"{% if stage %} style="{% for k, v in stage.items() %}--ly-{{ k }}: {{ v }};{% endfor %}{% if glass %} --ly-glow: {{ glass.glow }}; --ly-glow-hi: {{ glass['glow-hi'] }}; --ly-glow-deep: {{ glass['glow-deep'] }}; --ly-glow-soft: {{ glass['glow-soft'] }}; --ly-tint: {{ glass.tint }}; --ly-edge: {{ glass.edge }};{% endif %}"{% endif %}>
+      <!-- 玻璃舞台底：黑场 + 封面取色辉光 + 一条弧线；ly-blob / ly-doodle 是给取色变量留的钩子 -->
+      <div class="ly-ambient" aria-hidden="true">
+        <span class="ly-blob ly-blob--1"></span>
+        <span class="ly-blob ly-blob--2"></span>
+        <span class="ly-blob ly-blob--3"></span>
+        <svg class="ly-doodle" viewBox="0 0 1440 900" preserveAspectRatio="none">
+          <path d="M-80 190C250 30 610 4 970 104s430 280 540 500" fill="none" stroke="var(--ly-edge)" stroke-opacity=".30" stroke-width="1.2"/>
+          <path d="M-100 250C260 96 620 70 960 170s400 250 480 440" fill="none" stroke="var(--ly-edge)" stroke-opacity=".13" stroke-width="1"/>
+          <circle cx="1048" cy="128" r="4" fill="var(--ly-glow-hi)" opacity=".8"/>
+          <circle cx="1048" cy="128" r="16" fill="none" stroke="var(--ly-glow)" stroke-opacity=".35"/>
+        </svg>
+        <span class="ly-stars"></span>
+        <span class="ly-grain"></span>
       </div>
-
-      <div class="ly-typo" data-ly-typo>
-        {% if not lyrics.lines %}
-        <div class="ly-empty" data-ly-instrumental>
-          <span class="ly-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-          <p class="ly-empty-title">纯音乐请欣赏</p>
-          <p class="ly-empty-text">《{{ track.title }}》没有歌词，请随着旋律安静地听</p>
-        </div>
-        {% endif %}
-      </div>
-
-      {% if lyrics.lines %}
-      <!-- 前奏提示：第一句歌词的时间戳之前不显示歌词，这里轻提示一句 -->
-      <div class="ly-intro" data-ly-intro hidden></div>
-      {% endif %}
-
-      <div class="ly-tooth" aria-hidden="true"></div>
-      <div class="ly-vignette" aria-hidden="true"></div>
 
       <div class="ly-topbar">
         <a class="ly-back" href="/library" data-ly-back aria-label="退出歌词，返回上一页">{{ icon('arrow-left', 17) }}<span>退出歌词</span></a>
-        <span class="ly-chip">{{ track.title }} · {{ lyrics_label }}</span>
+        <span class="ly-chip" title="{{ track.title }} · {{ lyrics_label }}">{{ track.title }} · {{ lyrics_label }}</span>
         {% if lyrics.lines %}
         <div class="ly-ai" role="group" aria-label="AI 歌词翻译">
           <label class="ly-lang-wrap">
@@ -143,6 +45,60 @@
           </button>
         </div>
         {% endif %}
+      </div>
+
+      <div class="ly-layout">
+        <aside class="ly-visual" aria-label="正在播放">
+          <div class="ly-stack" aria-hidden="true" style="--sheet-cover: url('{{ track.cover }}')">
+            <span class="ly-sheet ly-sheet--5"></span>
+            <span class="ly-sheet ly-sheet--4"></span>
+            <span class="ly-sheet ly-sheet--3"></span>
+            <span class="ly-sheet ly-sheet--2"></span>
+            <span class="ly-sheet ly-sheet--1"></span>
+          </div>
+          <div class="ly-info">
+            <p class="ly-info-kicker"><i aria-hidden="true"></i>正在播放 · NOW PLAYING</p>
+            <strong class="ly-info-title">{{ track.title }}</strong>
+            <p class="ly-info-artist">{{ track.artist }} · {{ track.album }}</p>
+            <div class="ly-info-tags">
+              <span class="ly-info-tag">{{ lyrics_label }}</span>
+              <span class="ly-info-tag">{{ fmt }}</span>
+              {% if seed_hex %}<span class="ly-info-tag ly-info-seed"><i style="background: {{ stage.blob if stage else '#b8c98a' }}" aria-hidden="true"></i>莫奈配色 {{ seed_hex }}</span>{% endif %}
+            </div>
+          </div>
+        </aside>
+
+        <section class="ly-panel" aria-label="歌词">
+          <header class="ly-panel-head">
+            <span class="ly-panel-kicker">{% if lyrics.lines %}LYRICS <i>/</i> 歌词{% else %}INSTRUMENTAL <i>/</i> 纯音乐{% endif %}</span>
+            {% if lyrics.lines %}
+            <span class="ly-panel-count"><b data-ly-count>01</b> / {{ '%02d'|format(lyrics.lines|length) }}</span>
+            {% else %}
+            <span class="ly-panel-count">纯音乐 · INSTRUMENTAL</span>
+            {% endif %}
+          </header>
+
+          <div class="ly-typo" data-ly-typo>
+            {% if not lyrics.lines %}
+            <div class="ly-empty" data-ly-instrumental>
+              <span class="ly-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <p class="ly-empty-title">纯音乐请欣赏</p>
+              <p class="ly-empty-text">《{{ track.title }}》没有歌词，请随着旋律安静地听</p>
+            </div>
+            {% endif %}
+          </div>
+
+          {% if lyrics.lines %}
+          <!-- 前奏提示：第一句歌词的时间戳之前不显示歌词，这里轻提示一句 -->
+          <div class="ly-intro" data-ly-intro hidden></div>
+          {% endif %}
+
+          <footer class="ly-panel-foot" aria-hidden="true">
+            <span class="ly-panel-source">{{ lyrics_label }}{% if lyrics.lines %} · 逐句同步{% endif %}</span>
+            <div class="ly-panel-track"><i data-ly-bar></i></div>
+            <span class="ly-panel-badge">GLASS STAGE</span>
+          </footer>
+        </section>
       </div>
 
       {% if lyrics.lines %}

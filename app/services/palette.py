@@ -195,8 +195,29 @@ def stage_scheme(seed: dict) -> dict[str, str]:
     }
 
 
+def glass_scheme(seed: dict) -> dict[str, str]:
+    """由种子色推导「玻璃质感」界面（选歌台 / 歌词舞台）的发光配色。
+
+    取种子色相 +38° 的邻近色作为玻璃高光色相（与 stage 的水彩色块同源），
+    饱和度和明度拉高，用于黑底上的辉光、选中卡片着色与玻璃边缘；另给一组
+    低饱和的雾面与墨色，保证白色 / 深色文字都落在深色玻璃上时对比度充足。
+    """
+    h = seed["h"]
+    gh = (h + 38) % 360
+    return {
+        "glow": hsl_hex(gh, 0.76, 0.52),
+        "glow-hi": hsl_hex(gh, 0.86, 0.70),
+        "glow-deep": hsl_hex(gh, 0.72, 0.30),
+        "glow-soft": hsl_hex(gh, 0.50, 0.44),
+        "tint": hsl_hex(gh, 0.48, 0.13),
+        "edge": hsl_hex(gh, 0.62, 0.62),
+        "ink": hsl_hex(gh, 0.30, 0.95),
+        "mist": hsl_hex((h - 32) % 360, 0.46, 0.52),
+    }
+
+
 def build_palette(cover_path: str | Path) -> dict:
-    """封面 → 完整调色板（明/暗两套 + 展示色板 + 歌词舞台配色）。"""
+    """封面 → 完整调色板（明/暗两套 + 展示色板 + 歌词舞台配色 + 玻璃界面发光配色）。"""
     seed = extract_seed(cover_path)
     light = build_scheme(seed, dark=False)
     dark = build_scheme(seed, dark=True)
@@ -206,6 +227,7 @@ def build_palette(cover_path: str | Path) -> dict:
         "dark": dark,
         "swatches": [light["primary"], light["tertiary"], light["secondary"], light["surface-highest"], dark["primary"]],
         "stage": stage_scheme(seed),
+        "glass": glass_scheme(seed),
     }
 
 

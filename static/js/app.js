@@ -51,7 +51,8 @@
   function paintPalette() {
     const app = $('.app');
     if (!app || !activePalette) return;
-    const scheme = activePalette.pal[(darkMq && darkMq.matches) ? 'dark' : 'light'];
+    // 玻璃界面固定深色：始终取调色板里的暗色方案，浅色系统下强调色也不会掉到黑底上发灰
+    const scheme = activePalette.pal.dark || activePalette.pal.light;
     if (!scheme) return;
     PALETTE_VARS.forEach((k) => {
       if (scheme[k]) app.style.setProperty(`--${k}`, scheme[k]);
@@ -381,7 +382,188 @@
 
     initAiPage(sig);
     initUpload(sig);
+    initPicker(sig);
     initLyrics(sig);
+  }
+
+  // ── 选歌台：3D 封面扇面（点击 / 方向键 / 滑动选歌，再点选中项进入全屏歌词）──
+  const pickerPaletteCache = new Map();
+  function initPicker(sig) {
+    const picker = $('[data-picker]');
+    if (!picker) return;
+    const deck = $('[data-fan-deck]', picker);
+    const cards = $$('[data-fan-card]', picker);
+    if (!deck || !cards.length) return;
+
+    const total = Number(picker.dataset.total || 0);
+    const copies = total > 0 ? Math.max(1, Math.round(cards.length / total)) : 1;
+    const centerStart = Math.floor(copies / 2) * total;
+    let activeIdx = Math.max(0, cards.findIndex((c) => Number(c.dataset.trackId) === Number(picker.dataset.activeId)) - centerStart);
+    if (activeIdx < 0 || activeIdx >= total) activeIdx = 0;
+    // 从歌词页返回时：选歌台默认停在音频里正在播放的那首（而不是服务端默认的演示曲）
+    if (playingTrack && total) {
+      for (let k = 0; k < total; k += 1) {
+        if (Number(cards[centerStart + k].dataset.trackId) === Number(playingTrack.id)) { activeIdx = k; break; }
+      }
+    }
+
+    const tile = $('[data-pick-go]', picker);
+    const setText = (sel, text) => { const el = $(sel, picker); if (el) el.textContent = text == null ? '' : String(text); };
+    const dots = $$('[data-pick-dots] i', picker);
+
+    function setPickerGlow(info) {
+      if (!info) return;
+      if (info.glow) picker.style.setProperty('--pick-glow', info.glow);
+      if (info['glow-hi']) picker.style.setProperty('--pick-glow-hi', info['glow-hi']);
+      if (info['glow-deep']) picker.style.setProperty('--pick-glow-deep', info['glow-deep']);
+      if (info['glow-soft']) picker.style.setProperty('--pick-glow-soft', info['glow-soft']);
+      if (info.tint) picker.style.setProperty('--pick-tint', info.tint);
+      if (info.edge) picker.style.setProperty('--pick-edge', info.edge);
+    }
+
+    function loadPickerGlow(trackId) {
+      const id = Number(trackId);
+      if (pickerPaletteCache.has(id)) { setPickerGlow(pickerPaletteCache.get(id)); return; }
+      fetch(`/api/tracks/${id}/palette`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((pal) => {
+          if (!pal || !pal.glass) return;
+          pickerPaletteCache.set(id, pal.glass);
+          if (cards[activeCardIndex()] && Number(cards[activeCardIndex()].dataset.trackId) === id) setPickerGlow(pal.glass);
+        })
+        .catch(() => {});
+    }
+
+    function activeCardIndex() {
+      return copies > 1 ? centerStart + activeIdx : activeIdx;
+    }
+
+    function layoutFan(animate) {
+      const center = activeCardIndex();
+      const cardW = cards[0].offsetWidth || 210;
+      const step = Math.min(158, Math.max(92, cardW * 0.62));
+      const narrow = deck.clientWidth < 760;
+      cards.forEach((card, i) => {
+        const d = i - center;
+        const ad = Math.abs(d);
+        const dir = Math.sign(d);
+        const visible = narrow ? ad <= 3 : ad <= 4;
+        const x = dir * step * (ad <= 1 ? ad : 1 + (ad - 1) * 0.76);
+        const y = ad === 0 ? -10 : 6 + ad * 7;
+        const ry = ad === 0 ? 0 : -dir * Math.min(62, 22 + ad * 9);
+        const rz = ad === 0 ? 0 : dir * (1.2 + ad * 0.35);
+        const sc = Math.max(0.74, 1 - ad * 0.055);
+        const z = -ad * 46;
+        const op = !visible ? 0 : Math.max(0.16, 1 - ad * 0.17);
+        const blur = !visible || ad < 2 ? 0 : Math.min(2.4, (ad - 1) * 0.72);
+        card.style.setProperty('--x', `${x.toFixed(1)}px`);
+        card.style.setProperty('--y', `${y.toFixed(1)}px`);
+        card.style.setProperty('--z', `${z}px`);
+        card.style.setProperty('--ry', `${ry.toFixed(1)}deg`);
+        card.style.setProperty('--rz', `${rz.toFixed(2)}deg`);
+        card.style.setProperty('--s', sc.toFixed(3));
+        card.style.setProperty('--o', op.toFixed(2));
+        card.style.setProperty('--blur', `${blur.toFixed(2)}px`);
+        card.style.zIndex = String(100 - ad);
+        card.style.pointerEvents = !visible || ad > 3 ? 'none' : '';
+        card.tabIndex = ad === 0 ? 0 : -1;
+        card.classList.toggle('is-active', ad === 0);
+        card.setAttribute('aria-selected', ad === 0 ? 'true' : 'false');
+        card.classList.toggle('is-far', ad > 1);
+        if (!animate) card.classList.add('no-anim');
+      });
+    }
+
+    function paintTile() {
+      const card = cards[activeCardIndex()];
+      if (!card) return;
+      const seed = card.dataset.seed || '';
+      setText('[data-pick-title]', card.dataset.title);
+      const titleEl = $('[data-pick-title]', picker);
+      if (titleEl) titleEl.classList.toggle('is-long', Array.from(card.dataset.title || '').length > 10);
+      setText('[data-pick-artist]', card.dataset.artist);
+      setText('[data-pick-dur]', card.dataset.duration);
+      setText('[data-pick-fmt]', card.dataset.format);
+      setText('[data-pick-seed]', seed);
+      setText('[data-pick-no]', card.dataset.no);
+      setText('[data-pick-total]', card.dataset.total);
+      setText('[data-pick-count]', card.dataset.no);
+      const swatch = $('[data-pick-swatch]', picker);
+      if (swatch) swatch.style.background = seed;
+      if (tile) {
+        tile.href = card.dataset.lyricsUrl || `/lyrics/${card.dataset.trackId}`;
+        tile.setAttribute('aria-label', `播放并进入歌词：${card.dataset.title}`);
+      }
+      picker.style.setProperty('--pick-glow', card.style.getPropertyValue('--glow') || '#b8d96a');
+      picker.style.setProperty('--pick-glow-hi', card.style.getPropertyValue('--glow-hi') || '#dcf5a6');
+      picker.style.setProperty('--pick-glow-deep', card.style.getPropertyValue('--glow-deep') || '#4f7a1f');
+      dots.forEach((dot, i) => dot.classList.toggle('is-on', i === activeIdx));
+      loadPickerGlow(card.dataset.trackId);
+    }
+
+    function select(idx, opts = {}) {
+      if (!total) return;
+      const next = ((idx % total) + total) % total;
+      if (next === activeIdx && !opts.force) return;
+      activeIdx = next;
+      layoutFan(true);
+      paintTile();
+    }
+
+    // 点击扇面卡片：点旁边的卡片 = 选中它；点居中的卡片 = 播放并进入全屏歌词
+    deck.addEventListener('click', (e) => {
+      const card = e.target instanceof Element ? e.target.closest('[data-fan-card]') : null;
+      if (!card) return;
+      const i = cards.indexOf(card);
+      if (i === activeCardIndex()) {
+        navigate(card.dataset.lyricsUrl, { autoplay: true });
+      } else {
+        select(Number(card.dataset.no) - 1);
+      }
+    }, { signal: sig });
+
+    const prevBtn = $('[data-pick-prev]', picker);
+    const nextBtn = $('[data-pick-next]', picker);
+    if (prevBtn) prevBtn.addEventListener('click', () => select(activeIdx - 1), { signal: sig });
+    if (nextBtn) nextBtn.addEventListener('click', () => select(activeIdx + 1), { signal: sig });
+
+    // 滑动翻歌
+    const stageEl = $('[data-fan-stage]', picker);
+    let dragX = null;
+    if (stageEl) {
+      stageEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('a, .pick-tile')) return;
+        dragX = e.clientX;
+      }, { signal: sig });
+      stageEl.addEventListener('pointerup', (e) => {
+        if (dragX == null) return;
+        const dx = e.clientX - dragX;
+        dragX = null;
+        if (Math.abs(dx) > 42) select(activeIdx + (dx < 0 ? 1 : -1));
+      }, { signal: sig });
+      stageEl.addEventListener('pointercancel', () => { dragX = null; }, { signal: sig });
+    }
+
+    function onKey(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return;
+      e.preventDefault();
+      select(activeIdx + (e.key === 'ArrowRight' ? 1 : -1));
+    }
+    document.addEventListener('keydown', onKey, { signal: sig });
+
+    let resizeTimer = 0;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => layoutFan(false), 120);
+    }, { signal: sig });
+    pageCleanups.push(() => clearTimeout(resizeTimer));
+
+    // 进入页面时不做位移动画：先落位，再让后续切换有过渡
+    layoutFan(false);
+    paintTile();
+    requestAnimationFrame(() => requestAnimationFrame(() => cards.forEach((c) => c.classList.remove('no-anim'))));
   }
 
   // ── 歌曲分析（AI）──
@@ -714,14 +896,14 @@
     const lyRoot = $('[data-lyrics-root]');
     if (!lyRoot) return;
     const stage = $('[data-ly-stage]', lyRoot);
-    const camera = $('[data-ly-camera]', lyRoot);
     const typo = $('[data-ly-typo]', lyRoot);
     const source = $('[data-ly-source]', lyRoot);
     const lyFill = $('[data-ly-fill]', lyRoot);
     const lyCur = $('[data-ly-cur]', lyRoot);
     const lyDur = $('[data-ly-dur]', lyRoot);
     const lySeek = $('.ly-progress', lyRoot);
-    const blobs = $$('.ly-blob', lyRoot);
+    const lyBar = $('[data-ly-bar]', lyRoot);
+    const lyCount = $('[data-ly-count]', lyRoot);
 
     const lineEls = source ? $$('li', source) : [];
     const texts = lineEls.map((el) => (el.textContent || '').trim());
@@ -754,108 +936,62 @@
       return ans;
     }
 
-    // 把一句歌词切成排版行：按标点/空格分段，过长的段再均分成 2~3 行（每行不超过 4 个字）
-    const SPLIT = /[\s，。、！？；：,.!?;:…—–\-~·/|]+/;
-    function segment(text) {
-      const rows = [];
-      String(text).split(SPLIT).filter(Boolean).forEach((part) => {
-        const chars = Array.from(part);
-        const n = chars.length;
-        if (n <= 4) { rows.push(part); return; }
-        const k = Math.min(3, Math.ceil(n / 4));
-        const size = Math.ceil(n / k);
-        for (let p = 0; p < n; p += size) rows.push(chars.slice(p, p + size).join(''));
-      });
-      return rows.length ? rows.slice(0, 4) : [String(text)];
-    }
-
-    // 行布局：x=左边缘（舞台宽度的 %），y=上边缘（舞台高度的 %），k=字号（舞台宽度的 %），r=倾角
-    const LAYOUTS = {
-      1: [
-        [{ x: 16, y: 16, k: 18, r: -2.5 }],
-        [{ x: 10, y: 18, k: 17, r: 2 }],
-        [{ x: 22, y: 14, k: 19, r: -1.5 }],
-      ],
-      2: [
-        [{ x: 36, y: 4, k: 15, r: -2.5 }, { x: 5, y: 34, k: 17, r: 1.5 }],
-        [{ x: 6, y: 5, k: 15, r: 2 }, { x: 24, y: 35, k: 16.5, r: -1.5 }],
-        [{ x: 28, y: 4, k: 16, r: 1.5 }, { x: 8, y: 36, k: 16, r: -2 }],
-      ],
-      3: [
-        [{ x: 6, y: 2.5, k: 13, r: -2 }, { x: 24, y: 26, k: 13.5, r: 1.5 }, { x: 3, y: 50, k: 14.5, r: -1.5 }],
-        [{ x: 24, y: 2.5, k: 13, r: 2 }, { x: 8, y: 26.5, k: 14, r: -1.5 }, { x: 20, y: 50, k: 14, r: 1.5 }],
-        [{ x: 10, y: 3, k: 14, r: 1.5 }, { x: 2, y: 27, k: 14.5, r: -2 }, { x: 16, y: 51, k: 13.5, r: 1.5 }],
-      ],
-      4: [
-        [{ x: 34, y: 0.5, k: 10, r: -1.5 }, { x: 5, y: 19.5, k: 10.5, r: 1.5 }, { x: 20, y: 38.5, k: 11, r: -1.5 }, { x: 4, y: 57.5, k: 11, r: 1.5 }],
-        [{ x: 6, y: 0.5, k: 10.5, r: 1.5 }, { x: 26, y: 19.5, k: 10.5, r: -1.5 }, { x: 10, y: 38.5, k: 11, r: 1.5 }, { x: 28, y: 57.5, k: 10.5, r: -1.5 }],
-      ],
-    };
-
-    // 每句换一套取景：cam = [x%, y%, 缩放, 旋转°]，blobs = 三个色块的 [x%, y%, 缩放]
-    const SCENES = [
-      { cam: [1.4, -0.8, 1.05, -0.7], blobs: [[-6, 8, 1.02], [10, -4, 1.06], [-4, 10, 0.94]] },
-      { cam: [-1.8, 1.2, 1.11, 0.8], blobs: [[12, 10, 1.1], [-8, 6, 0.92], [6, -10, 1.04]] },
-      { cam: [1.0, 1.6, 1.08, 1.1], blobs: [[-12, -4, 0.95], [6, 12, 1.14], [12, 6, 1]] },
-      { cam: [-1.4, -1.4, 1.14, -0.9], blobs: [[6, -12, 1.08], [14, 6, 1], [-10, -2, 0.9]] },
-      { cam: [2.0, -0.4, 1.04, 0.6], blobs: [[-10, 12, 1.02], [-2, -10, 0.96], [14, 8, 1.12]] },
-      { cam: [-1.0, 1.0, 1.1, -0.6], blobs: [[14, -6, 0.9], [-12, 8, 1.1], [2, 10, 1.02]] },
-    ];
-
-    let sceneIdx = -1;
-    function moveScene(i) {
-      if (i === sceneIdx) return;
-      sceneIdx = i;
-      const v = SCENES[i % SCENES.length];
-      if (camera) {
-        camera.style.transform =
-          `translate3d(${v.cam[0]}%, ${v.cam[1]}%, 0) scale(${v.cam[2]}) rotate(${v.cam[3]}deg)`;
+    // 把一句歌词排成 1~3 行大字：有空格按词换行；中日文无空格则按总字数均分，不留孤字
+    const MAX_ROW = 9;
+    function wrapLyric(text) {
+      const raw = String(text || '').trim();
+      if (!raw) return [''];
+      const chars = Array.from(raw);
+      if (chars.length <= MAX_ROW) return [raw];
+      const words = raw.split(/\s+/).filter(Boolean);
+      if (words.length > 1) {
+        const lines = [];
+        let cur = '';
+        words.forEach((w) => {
+          if (!cur) cur = w;
+          else if (Array.from(`${cur} ${w}`).length <= MAX_ROW) cur += ` ${w}`;
+          else { lines.push(cur); cur = w; }
+        });
+        if (cur) lines.push(cur);
+        return lines;
       }
-      blobs.forEach((b, k) => {
-        const t = v.blobs[k % v.blobs.length];
-        b.style.setProperty('--tx', String(t[0]));
-        b.style.setProperty('--ty', String(t[1]));
-        b.style.setProperty('--ts', String(t[2]));
-      });
-    }
-
-    // 稳定伪随机（同一句每次打开都排得一样）
-    function jitter(a, b, c) {
-      const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
-      return (s - Math.floor(s)) * 2 - 1;
+      // 两行能放下时：优先在助词 / 标点后换行（避免「叩い / て」这种把词尾切开的断法）
+      if (chars.length <= MAX_ROW * 2) {
+        const BREAK_AFTER = new Set(Array.from('てをはがにでの、。，．！？!?,'));
+        const cuts = [];
+        for (let i = 3; i <= chars.length - 3; i += 1) {
+          if (i <= MAX_ROW && chars.length - i <= MAX_ROW && BREAK_AFTER.has(chars[i - 1])) cuts.push(i);
+        }
+        if (cuts.length) {
+          cuts.sort((a, b) => Math.abs(a - chars.length / 2) - Math.abs(b - chars.length / 2));
+          const cut = cuts[0];
+          return [chars.slice(0, cut).join(''), chars.slice(cut).join('')];
+        }
+      }
+      const k = Math.min(3, Math.ceil(chars.length / MAX_ROW));
+      const size = Math.ceil(chars.length / k);
+      const rows = [];
+      for (let p = 0; p < chars.length; p += size) rows.push(chars.slice(p, p + size).join(''));
+      return rows;
     }
 
     function buildPhrase(idx, now) {
       const [start, end] = spanOf(idx);
-      const rows = segment(texts[idx]);
-      const table = LAYOUTS[Math.min(rows.length, 4)];
-      const variant = table[idx % table.length];
-      // 同一句的各行快速依次入场（最晚一行也在 1 秒出头内出现），保证跟唱词同步
-      const step = Math.min(0.4, Math.max(0.16, (end - start) * 0.1));
-      const lead = Math.min(Math.max(0, start - now), 0.7);
+      const rows = wrapLyric(texts[idx]);
+      const step = Math.min(0.16, Math.max(0.07, (end - start) * 0.04));
       const el = document.createElement('div');
       el.className = 'ly-phrase';
       el.dataset.phrase = String(idx);
+      const box = document.createElement('div');
+      box.className = 'ly-rows';
       rows.forEach((line, i) => {
-        const base = variant[i % variant.length];
-        const len = Math.max(1, Array.from(line).length);
-        const x = Math.min(80, Math.max(2, base.x + jitter(idx, i, 1) * 3.2));
-        const y = Math.max(1, base.y + jitter(idx, i, 2) * 1.8);
-        const k = Math.max(5, Math.min(base.k, (96 - x) / (len * 1.08)));
-        const r = base.r + jitter(idx, i, 3) * 1.1;
-        const row = document.createElement('div');
+        const row = document.createElement('span');
         row.className = 'ly-row';
-        row.style.left = `${x.toFixed(2)}%`;
-        row.style.top = `${y.toFixed(2)}%`;
-        row.style.setProperty('--k', k.toFixed(2));
-        row.style.setProperty('--r', `${r.toFixed(2)}deg`);
-        row.style.setProperty('--d', `${(lead + i * step).toFixed(2)}s`);
-        const word = document.createElement('span');
-        word.className = 'ly-word';
-        word.textContent = line;
-        row.appendChild(word);
-        el.appendChild(row);
+        row.style.setProperty('--d', `${(i * step).toFixed(2)}s`);
+        row.textContent = line;
+        box.appendChild(row);
       });
+      el.appendChild(box);
       attachTrans(el, idx);
       return el;
     }
@@ -870,12 +1006,12 @@
       typo.appendChild(next);
       const old = phraseEl;
       phraseEl = next;
+      if (lyCount) lyCount.textContent = String(idx + 1).padStart(2, '0');
       requestAnimationFrame(() => next.classList.add('is-in'));
       if (old && old !== next) {
         old.classList.add('is-leaving');
-        setTimeout(() => old.remove(), 480);
+        setTimeout(() => old.remove(), 420);
       }
-      moveScene(idx);
     }
 
     // 前奏（第一句还没到）/ 拖回开头 / 重播：当前句淡出，不提前显示歌词
@@ -885,10 +1021,10 @@
       if (!old) return;
       phraseEl = null;
       old.classList.add('is-leaving');
-      setTimeout(() => old.remove(), 480);
+      setTimeout(() => old.remove(), 420);
     }
 
-    // 前奏提示：第一句时间戳之前只在舞台中央轻提示一句
+    // 前奏提示：第一句时间戳之前只在歌词面板左下角轻提示一句
     const introEl = $('[data-ly-intro]', lyRoot);
     const firstTime = synced && times.length ? times[0] : 0;
     if (introEl) introEl.textContent = `♪ 前奏 · 歌词将在 ${fmt(Math.round(firstTime))} 出现`;
@@ -1168,6 +1304,7 @@
       const cur = audio.currentTime || 0;
       const pct = dur ? Math.min(100, (cur / dur) * 100) : 0;
       if (lyFill) lyFill.style.width = `${pct}%`;
+      if (lyBar) lyBar.style.width = `${pct}%`;
       if (lyCur) lyCur.textContent = fmt(cur);
       if (lyDur && audio.duration && isFinite(audio.duration)) lyDur.textContent = fmt(audio.duration);
       if (lySeek) lySeek.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -1280,6 +1417,15 @@
         'aria-label',
         flipped ? '封面背面：再点一下翻回正面' : '翻到封面背面，查看这首歌的播放记录',
       );
+      return;
+    }
+
+    // 选歌台玻璃卡片：点一下 = 播放选中的歌并进入全屏歌词
+    const pickGo = t.closest('[data-pick-go]');
+    if (pickGo && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      const href = pickGo.getAttribute('href');
+      if (href) navigate(href, { autoplay: true });
       return;
     }
 

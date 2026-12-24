@@ -98,6 +98,48 @@ def test_stage_palette_follows_cover_hue_and_stays_readable():
     assert contrast_ratio(other["ink"], other["bg-deep"]) >= 7
 
 
+GLASS_KEYS = {"glow", "glow-hi", "glow-deep", "glow-soft", "tint", "edge", "ink", "mist"}
+
+
+def test_glass_scheme_follows_cover_hue_and_stays_readable():
+    """玻璃界面发光配色：与 stage 同源（种子色相 +38°），并保证大字 / 浅色字在黑底上可读。"""
+    res = palette.build_palette(config.COVER_DIR / COVER)
+    gl = res["glass"]
+    assert set(gl) == GLASS_KEYS
+    assert all(isinstance(v, str) and v.startswith("#") and len(v) == 7 for v in gl.values())
+    seed_h = res["seed"]["h"]
+    assert _hue_gap(_hex_hue(gl["glow"]), seed_h + 38) < 2.5
+    assert _hue_gap(_hex_hue(gl["glow-hi"]), seed_h + 38) < 2.5
+    # 发光色本身要够亮、够饱和（黑底上的玻璃高光）；墨色接近白色，作正文时对黑底对比度 ≥ 7:1
+    assert palette.luminance(gl["glow"]) > 0.3
+    assert contrast_ratio(gl["ink"], "#050706") >= 7
+    # 换一张红橙封面：发光从黄绿变暖金，两组配色不同
+    other = palette.glass_scheme({"h": 3.1, "s": 0.804, "v": 0.561})
+    assert _hue_gap(_hex_hue(other["glow"]), 3.1 + 38) < 2.5
+    assert other["glow"] != gl["glow"]
+
+
+GLASS_KEYS = {"glow", "glow-hi", "glow-deep", "glow-soft", "tint", "edge", "ink", "mist"}
+
+
+def test_glass_scheme_follows_cover_hue_and_stays_readable():
+    """玻璃界面发光配色：与 stage 同源（种子色相 +38°），并保证大字 / 浅色字在黑底上可读。"""
+    res = palette.build_palette(config.COVER_DIR / COVER)
+    gl = res["glass"]
+    assert set(gl) == GLASS_KEYS
+    assert all(isinstance(v, str) and v.startswith("#") and len(v) == 7 for v in gl.values())
+    seed_h = res["seed"]["h"]
+    assert _hue_gap(_hex_hue(gl["glow"]), seed_h + 38) < 2.5
+    assert _hue_gap(_hex_hue(gl["glow-hi"]), seed_h + 38) < 2.5
+    # 发光色本身要够亮、够饱和（黑底上的玻璃高光）；墨色接近白色，作正文时对黑底对比度 ≥ 7:1
+    assert palette.luminance(gl["glow"]) > 0.3
+    assert contrast_ratio(gl["ink"], "#050706") >= 7
+    # 换一张红橙封面：发光从黄绿变暖金，两组配色不同
+    other = palette.glass_scheme({"h": 3.1, "s": 0.804, "v": 0.561})
+    assert _hue_gap(_hex_hue(other["glow"]), 3.1 + 38) < 2.5
+    assert other["glow"] != gl["glow"]
+
+
 def test_local_song_analysis_reads_lyrics_and_metadata():
     """本地规则分析：读元数据、BPM 与内嵌歌词的表层统计，不调用任何外部接口。"""
     from app.services import library
@@ -598,6 +640,50 @@ def test_no_lyrics_page_shows_instrumental_message(monkeypatch):
         # 舞台配色依然来自封面取色
         stage = client.get("/api/tracks/1/palette").json()["stage"]
         assert f"--ly-blob: {stage['blob']};" in html and "--ly-ink:" in html
+
+
+def test_home_picker_fan_and_lyrics_glass_stage():
+    """选歌台：3D 封面扇面（克隆补位）+ 悬浮玻璃信息卡；歌词页：玻璃面板 + 封面扇面 + 取色变量。"""
+    with TestClient(app) as client:
+        home = client.get("/").text
+        assert "data-picker" in home and "data-fan-deck" in home
+        # 曲目不足 7 首时复制几轮补满扇面（2 首 → 5 轮 = 10 张卡片），但「已选中」只标当前曲目
+        assert home.count("data-fan-card") == 10
+        assert "data-pick-go" in home and 'href="/lyrics/1"' in home
+        assert 'data-pick-title' in home and ">無能</strong>" in home
+        assert "#B0AC8E" in home and "Flower Dance, Pt. 2" in home
+        assert "任意格式" in home and "封面取色" not in home
+
+        page = client.get("/lyrics/1").text
+        assert "ly-panel" in page and "ly-sheet" in page and "ly-info" in page
+        assert "data-ly-count" in page and "data-ly-bar" in page
+        assert "--ly-glow:" in page and "--ly-glow-deep:" in page
+        assert "粉笔字" not in page and "ly-defs" not in page
+        # 新歌词排版不再用散点绝对定位的旧舞台（镜头 / 拍立得取景）
+        assert "data-ly-camera" not in page
+        assert "ly-panel" in client.get("/lyrics/2").text
+
+
+def test_home_picker_fan_and_lyrics_glass_stage():
+    """选歌台：3D 封面扇面（克隆补位）+ 悬浮玻璃信息卡；歌词页：玻璃面板 + 封面扇面 + 取色变量。"""
+    with TestClient(app) as client:
+        home = client.get("/").text
+        assert "data-picker" in home and "data-fan-deck" in home
+        # 曲目不足 7 首时复制几轮补满扇面（2 首 → 5 轮 = 10 张卡片），但「已选中」只标当前曲目
+        assert home.count("data-fan-card") == 10
+        assert "data-pick-go" in home and 'href="/lyrics/1"' in home
+        assert 'data-pick-title' in home and ">無能</strong>" in home
+        assert "#B0AC8E" in home and "Flower Dance, Pt. 2" in home
+        assert "任意格式" in home and "封面取色" not in home
+
+        page = client.get("/lyrics/1").text
+        assert "ly-panel" in page and "ly-sheet" in page and "ly-info" in page
+        assert "data-ly-count" in page and "data-ly-bar" in page
+        assert "--ly-glow:" in page and "--ly-glow-deep:" in page
+        assert "粉笔字" not in page and "ly-defs" not in page
+        # 新歌词排版不再用散点绝对定位的旧舞台（镜头 / 拍立得取景）
+        assert "data-ly-camera" not in page
+        assert "ly-panel" in client.get("/lyrics/2").text
 
 
 def report_total() -> int:
