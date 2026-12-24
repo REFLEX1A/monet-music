@@ -69,23 +69,6 @@ def _is_monet(host: str, port: int) -> bool:
         return False
 
 
-def _lan_ip() -> str | None:
-    """本机在局域网中的 IP（手机同一 Wi-Fi 时访问用）。不依赖联网：UDP connect 只查路由。"""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("8.8.8.8", 80))
-            ip = s.getsockname()[0]
-            if ip and not ip.startswith("127."):
-                return ip
-    except OSError:
-        pass
-    try:
-        ip = socket.gethostbyname(socket.gethostname())
-        return None if ip.startswith("127.") else ip
-    except OSError:
-        return None
-
-
 def _open_browser_when_ready(url: str, host: str, port: int, timeout: float = 30.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -98,7 +81,6 @@ def _open_browser_when_ready(url: str, host: str, port: int, timeout: float = 30
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="启动「一 · 本地音乐播放器」本地服务")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1，仅本机）")
-    parser.add_argument("--lan", action="store_true", help="允许同一 Wi-Fi 下的手机/平板访问（绑定 0.0.0.0）")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")), help="端口（默认 8000）")
     parser.add_argument(
         "--no-browser",
@@ -107,17 +89,13 @@ def main(argv: list[str] | None = None) -> int:
         help="启动后不自动打开浏览器",
     )
     args = parser.parse_args(argv)
-    host = "0.0.0.0" if args.lan else args.host
+    host = args.host
     probe_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     url = f"http://{probe_host}:{args.port}/"
 
     if _port_open(probe_host, args.port):
         if _is_monet(probe_host, args.port):
             print(f"「一」已经在运行：{url}")
-            if args.lan:
-                ip = _lan_ip()
-                if ip:
-                    print(f"手机访问（同一 Wi-Fi）：http://{ip}:{args.port}/")
             if not args.no_browser:
                 webbrowser.open(url)
             return 0
@@ -127,10 +105,6 @@ def main(argv: list[str] | None = None) -> int:
 
     print("正在启动「一」...")
     print(f"启动完成后会自动打开 {url}")
-    if host == "0.0.0.0":
-        ip = _lan_ip()
-        print(f"手机访问（同一 Wi-Fi）：http://{ip}:{args.port}/" if ip else "未检测到局域网 IP，请检查网络连接。")
-        print("若手机打不开：确认手机与电脑在同一 Wi-Fi，并允许 Windows 防火墙放行 python。")
     print("保持本窗口打开；关闭窗口或按 Ctrl+C 即停止服务。")
     print()
 

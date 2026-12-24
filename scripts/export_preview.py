@@ -154,7 +154,7 @@ def build_board() -> str:
   </header>
   <section class="b-grid">{''.join(slots)}</section>
   <footer class="b-foot">
-    <span><b>一 0.12</b> · 选歌台 / 歌词 / 播放 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440×960 实机截图</span>
+    <span><b>一 0.13</b> · 选歌台 / 歌词 / 播放 / 资料库 / 歌曲分析 / 听歌报告 · 桌面端 1440×960 实机截图</span>
     <span>演示曲《無能》版权归原作者所有，仅作课程演示 · 界面截图为真实渲染</span>
   </footer>
 </div>

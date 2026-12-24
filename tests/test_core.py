@@ -698,22 +698,24 @@ def test_player_page_has_flip_back_card():
     assert "次</b>" in html
 
 
-def test_pwa_manifest_and_icons_for_phone_home_screen():
-    """手机“添加到主屏幕”所需资源：manifest、图标、iOS meta 都能访问。"""
+def test_desktop_only_shell_without_mobile_layout():
+    """纯桌面端作品：无手机 PWA / 响应式折叠，窄窗口只给提示，也不留局域网分享入口。"""
     with TestClient(app) as client:
         home = client.get("/")
-        assert 'rel="manifest"' in home.text
-        assert "apple-mobile-web-app-capable" in home.text
-        assert "/static/icons/apple-touch-icon.png" in home.text
-        manifest = client.get("/static/manifest.json")
-        assert manifest.status_code == 200
-        data = manifest.json()
-        assert data["short_name"] == "一"
-        assert data["name"].startswith("一")
-        assert data["display"] == "standalone"
-        for icon in data["icons"]:
-            res = client.get(icon["src"])
-            assert res.status_code == 200 and len(res.content) > 1000
+        assert home.status_code == 200
+        assert 'rel="manifest"' not in home.text
+        assert "mobile-web-app-capable" not in home.text
+        assert "apple-mobile-web-app-capable" not in home.text
+        assert "/static/icons/apple-touch-icon.png" not in home.text
+        assert client.get("/static/manifest.json").status_code == 404
+
+    css = (ROOT / "static" / "css" / "desktop.css").read_text(encoding="utf-8")
+    for mobile in ("max-width: 900px", "max-width: 960px", "max-width: 560px"):
+        assert f"@media ({mobile})" not in css
+    assert "@media (max-width: 899px)" in css and "桌面端作品" in css
+    assert not (ROOT / "run-phone.bat").exists()
+    run_src = (ROOT / "run.py").read_text(encoding="utf-8")
+    assert "--lan" not in run_src and "_lan_ip" not in run_src
 
 
 def test_brand_and_any_format_copy():
