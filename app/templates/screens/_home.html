@@ -75,30 +75,13 @@
       <button class="fan-arrow fan-arrow--next" type="button" data-pick-next aria-label="下一首">
         {{ icon('arrow-right', 20) }}
       </button>
-
-      <a class="pick-tile" href="/lyrics/{{ active.id }}" data-pick-go aria-label="播放并进入歌词：{{ active.title }}">
-        <span class="pick-tile-top">
-          <span class="pick-kicker"><i aria-hidden="true"></i>已选中 <em data-pick-no>{{ '%02d'|format(active.no) }}</em> / <span data-pick-total>{{ '%02d'|format(active.total) }}</span></span>
-          <span class="pick-arrow" aria-hidden="true">{{ icon('arrow-right', 17) }}</span>
-        </span>
-        <strong class="pick-title{% if active.title|length > 10 %} is-long{% endif %}" data-pick-title>{{ active.title }}</strong>
-        <span class="pick-artist" data-pick-artist>{{ active.artist }}</span>
-        <span class="pick-meta">
-          <span data-pick-dur>{{ active.duration_sec|mmss }}</span>
-          <span class="pick-dot" aria-hidden="true"></span>
-          <span data-pick-fmt>{{ active.fmt }}</span>
-          <span class="pick-dot" aria-hidden="true"></span>
-          <span class="pick-seed"><i data-pick-swatch aria-hidden="true"></i><code data-pick-seed>{{ active.seed_hex }}</code></span>
-        </span>
-        <span class="pick-go"><span data-pick-go-label>播放并进入歌词</span>{{ icon('arrow-right', 15) }}</span>
-      </a>
     </div>
 
     <footer class="picker-foot">
       <div class="pick-dots" data-pick-dots aria-hidden="true">
         {% for t in tracks %}<i class="{{ 'is-on' if t.id == active_id else '' }}"></i>{% endfor %}
       </div>
-      <p class="pick-hint"><kbd>←</kbd><kbd>→</kbd> 或左右滑动翻动封面，点击选中，再点一次进入歌词</p>
+      <p class="pick-hint"><kbd>←</kbd><kbd>→</kbd> 或左右滑动翻动封面，点击两侧选中，点击居中封面进入歌词</p>
       <span class="pick-count"><b data-pick-count>{{ '%02d'|format(active.no) }}</b> / {{ '%02d'|format(tracks|length) }}</span>
     </footer>
     {% else %}

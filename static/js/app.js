@@ -256,14 +256,85 @@
     }
   }
 
+  // ── 选歌台 → 歌词的封面转场：把选中的封面固定到屏幕上放大铺满视口，换页后再淡出露出歌词舞台 ──
+  const MORPH_SWAP_MS = 430;
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function startPickerMorph(card) {
+    if (!(card instanceof Element) || prefersReducedMotion()) return null;
+    const sleeve = card.querySelector('.fan-sleeve') || card;
+    const rect = sleeve.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const picker = card.closest('[data-picker]');
+    const startedAt = performance.now();
+    const el = document.createElement('div');
+    el.className = 'pick-morph';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.left = `${rect.left}px`;
+    el.style.top = `${rect.top}px`;
+    el.style.width = `${rect.width}px`;
+    el.style.height = `${rect.height}px`;
+    el.style.borderRadius = `${Math.min(24, rect.width * 0.11).toFixed(1)}px`;
+    el.style.setProperty('--morph-cover', `url("${card.dataset.cover || ''}")`);
+    const cs = card.style;
+    el.style.setProperty('--morph-glow', cs.getPropertyValue('--glow').trim() || '#8fe05a');
+    el.style.setProperty('--morph-glow-hi', cs.getPropertyValue('--glow-hi').trim() || '#d9f5b4');
+    el.style.setProperty('--morph-glow-deep', cs.getPropertyValue('--glow-deep').trim() || '#3f7a24');
+    document.body.appendChild(el);
+    if (picker) picker.classList.add('is-picking');
+
+    // FLIP：从卡片原来的位置 / 大小，放大到铺满整个视口
+    const sx = window.innerWidth / rect.width;
+    const sy = window.innerHeight / rect.height;
+    let raf = 0;
+    raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        el.classList.add('is-expanding');
+        el.style.transform = `translate3d(${-rect.left}px, ${-rect.top}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+        el.style.borderRadius = '0px';
+      });
+    });
+
+    let closed = false;
+    const cleanup = () => {
+      cancelAnimationFrame(raf);
+      el.remove();
+      if (picker) picker.classList.remove('is-picking');
+    };
+    return {
+      startedAt,
+      cancel() {
+        if (closed) return;
+        closed = true;
+        cleanup();
+      },
+      // 新页面已经挂上：歌词舞台在转场层后面落定，转场层淡出收尾
+      reveal() {
+        if (closed) return;
+        closed = true;
+        document.body.classList.add('is-lyrics-enter');
+        el.classList.add('is-revealing');
+        setTimeout(() => el.remove(), 900);
+        setTimeout(() => document.body.classList.remove('is-lyrics-enter'), 1500);
+      },
+    };
+  }
+
   // ── 站内 SPA 导航：只替换 .app 里的界面，<audio> 原封不动，所以切页不打断播放 ──
   async function navigate(url, opts = {}) {
     const current = location.pathname + location.search;
     if (!opts.force && !opts.pop && url === current) return;
+    if (opts.pop) {
+      // 后退 / 前进：清掉可能还停在屏幕上的转场层
+      $$('.pick-morph').forEach((node) => node.remove());
+      document.body.classList.remove('is-lyrics-enter');
+    }
     const seq = ++navSeq;
     const wasPlaying = !audio.paused && !audio.ended;
     const mainBefore = $('.main');
     const fromUrl = current;
+    const morph = opts.morph ? startPickerMorph(opts.morph) : null;
 
     let html;
     try {
@@ -271,15 +342,22 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       html = await res.text();
     } catch (err) {
+      if (morph) morph.cancel();
       location.href = url; // 拿不到就退回整页跳转
       return;
     }
-    if (seq !== navSeq) return;
+    if (seq !== navSeq) { if (morph) morph.cancel(); return; }
+    if (morph) {
+      // 封面放大走到位再换页：接口再快也至少让这段转场播完
+      const left = MORPH_SWAP_MS - (performance.now() - morph.startedAt);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      if (seq !== navSeq) { morph.cancel(); return; }
+    }
 
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const nextApp = doc.querySelector('.app');
     const app = $('.app');
-    if (!nextApp || !app) { location.href = url; return; }
+    if (!nextApp || !app) { if (morph) morph.cancel(); location.href = url; return; }
 
     if (opts.pop) {
       history.replaceState(Object.assign({}, history.state || {}, { monet: true }), '', url);
@@ -291,11 +369,13 @@
       history.pushState({ monet: true, scroll: 0, from: fromUrl }, '', url);
     }
 
+    if (morph) document.body.classList.add('is-lyrics-enter');
     app.className = nextApp.className;
     app.innerHTML = nextApp.innerHTML;
     if (doc.title) document.title = doc.title;
 
     bindPage();
+    if (morph) morph.reveal();
 
     const mainEl = $('.main');
     if (mainEl) mainEl.scrollTop = opts.restoreScroll != null ? opts.restoreScroll : 0;
@@ -407,7 +487,6 @@
       }
     }
 
-    const tile = $('[data-pick-go]', picker);
     const setText = (sel, text) => { const el = $(sel, picker); if (el) el.textContent = text == null ? '' : String(text); };
     const dots = $$('[data-pick-dots] i', picker);
 
@@ -477,23 +556,7 @@
     function paintTile() {
       const card = cards[activeCardIndex()];
       if (!card) return;
-      const seed = card.dataset.seed || '';
-      setText('[data-pick-title]', card.dataset.title);
-      const titleEl = $('[data-pick-title]', picker);
-      if (titleEl) titleEl.classList.toggle('is-long', Array.from(card.dataset.title || '').length > 10);
-      setText('[data-pick-artist]', card.dataset.artist);
-      setText('[data-pick-dur]', card.dataset.duration);
-      setText('[data-pick-fmt]', card.dataset.format);
-      setText('[data-pick-seed]', seed);
-      setText('[data-pick-no]', card.dataset.no);
-      setText('[data-pick-total]', card.dataset.total);
       setText('[data-pick-count]', card.dataset.no);
-      const swatch = $('[data-pick-swatch]', picker);
-      if (swatch) swatch.style.background = seed;
-      if (tile) {
-        tile.href = card.dataset.lyricsUrl || `/lyrics/${card.dataset.trackId}`;
-        tile.setAttribute('aria-label', `播放并进入歌词：${card.dataset.title}`);
-      }
       picker.style.setProperty('--pick-glow', card.style.getPropertyValue('--glow') || '#b8d96a');
       picker.style.setProperty('--pick-glow-hi', card.style.getPropertyValue('--glow-hi') || '#dcf5a6');
       picker.style.setProperty('--pick-glow-deep', card.style.getPropertyValue('--glow-deep') || '#4f7a1f');
@@ -512,11 +575,13 @@
 
     // 点击扇面卡片：点旁边的卡片 = 选中它；点居中的卡片 = 播放并进入全屏歌词
     deck.addEventListener('click', (e) => {
+      if (picker.classList.contains('is-picking')) return; // 转场进行中不再响应
       const card = e.target instanceof Element ? e.target.closest('[data-fan-card]') : null;
       if (!card) return;
       const i = cards.indexOf(card);
       if (i === activeCardIndex()) {
-        navigate(card.dataset.lyricsUrl, { autoplay: true });
+        // 点居中的封面：封面放大铺满视口做转场，再进入全屏歌词并自动播放
+        navigate(card.dataset.lyricsUrl, { autoplay: true, morph: card });
       } else {
         select(Number(card.dataset.no) - 1);
       }
@@ -532,7 +597,7 @@
     let dragX = null;
     if (stageEl) {
       stageEl.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('a, .pick-tile')) return;
+        if (e.target.closest('a')) return;
         dragX = e.clientX;
       }, { signal: sig });
       stageEl.addEventListener('pointerup', (e) => {
@@ -999,35 +1064,50 @@
     let activeIdx = -2;
     let phraseEl = null;
 
+    function dropPhrase(el) {
+      if (!el) return;
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 420);
+    }
+
+    // 首句等待态：第一句时间戳还没到，先把首句以暗淡、轻虚焦的样子放在窗里等（发光竖条还没亮）
+    function showWait() {
+      if (activeIdx === -1) return;
+      activeIdx = -1;
+      const prev = phraseEl;
+      const wait = buildPhrase(0, 0);
+      wait.classList.add('is-wait');
+      typo.appendChild(wait);
+      phraseEl = wait;
+      if (lyCount) lyCount.textContent = '01';
+      if (prev && prev !== wait) dropPhrase(prev);
+    }
+
     function showPhrase(idx, now) {
       if (idx === activeIdx || idx < 0 || idx >= texts.length) return;
       activeIdx = idx;
+      // 等待中的首句到点了：不换元素，原地去掉等待态，抬亮 + 聚焦 + 发光竖条亮起
+      if (idx === 0 && phraseEl && phraseEl.classList.contains('is-wait')) {
+        const el = phraseEl;
+        if (lyCount) lyCount.textContent = '01';
+        el.classList.remove('is-wait');
+        void el.offsetWidth; // 先让等待态落定一帧，再切高亮，过渡才跑得起来
+        el.classList.add('is-in');
+        return;
+      }
       const next = buildPhrase(idx, now);
       typo.appendChild(next);
       const old = phraseEl;
       phraseEl = next;
       if (lyCount) lyCount.textContent = String(idx + 1).padStart(2, '0');
       requestAnimationFrame(() => next.classList.add('is-in'));
-      if (old && old !== next) {
-        old.classList.add('is-leaving');
-        setTimeout(() => old.remove(), 420);
-      }
+      if (old && old !== next) dropPhrase(old);
     }
 
-    // 前奏（第一句还没到）/ 拖回开头 / 重播：当前句淡出，不提前显示歌词
-    function hidePhrase() {
-      activeIdx = -1;
-      const old = phraseEl;
-      if (!old) return;
-      phraseEl = null;
-      old.classList.add('is-leaving');
-      setTimeout(() => old.remove(), 420);
-    }
-
-    // 前奏提示：第一句时间戳之前只在歌词面板左下角轻提示一句
+    // 前奏提示：首句已经在窗里等着了，左下角再轻提示一句它何时亮起
     const introEl = $('[data-ly-intro]', lyRoot);
     const firstTime = synced && times.length ? times[0] : 0;
-    if (introEl) introEl.textContent = `♪ 前奏 · 歌词将在 ${fmt(Math.round(firstTime))} 出现`;
+    if (introEl) introEl.textContent = `♪ 前奏 · 首句将在 ${fmt(Math.round(firstTime))} 亮起`;
     function setIntro(on) {
       if (!introEl || introEl.hidden === !on) return;
       introEl.hidden = !on;
@@ -1311,8 +1391,8 @@
       if (!texts.length) return;
       const idx = indexAt(cur);
       if (idx < 0) {
-        // 第一句时间戳之前：只显示前奏提示，歌词不提前出现
-        hidePhrase();
+        // 第一句时间戳之前：首句以等待态等在窗里，到点由 showPhrase 原地高亮显现
+        showWait();
         setIntro(true);
       } else {
         setIntro(false);
@@ -1417,15 +1497,6 @@
         'aria-label',
         flipped ? '封面背面：再点一下翻回正面' : '翻到封面背面，查看这首歌的播放记录',
       );
-      return;
-    }
-
-    // 选歌台玻璃卡片：点一下 = 播放选中的歌并进入全屏歌词
-    const pickGo = t.closest('[data-pick-go]');
-    if (pickGo && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-      e.preventDefault();
-      const href = pickGo.getAttribute('href');
-      if (href) navigate(href, { autoplay: true });
       return;
     }
 

@@ -939,147 +939,20 @@ body.is-lyrics-view .main { z-index: 70; }
 .fan-arrow--prev { left: clamp(0px, 1vw, 14px); }
 .fan-arrow--next { right: clamp(0px, 1vw, 14px); }
 
-/* 悬浮信息卡（对应参考图的 87% 玻璃卡片）：压在选中封面的左侧 */
-.pick-tile {
-  position: absolute;
-  left: 50%;
-  top: 37%;
-  z-index: 140;
-  width: 248px;
-  display: flex;
-  flex-direction: column;
-  padding: 17px 18px 15px;
-  border-radius: 24px;
-  color: #ffffff;
-  background:
-    linear-gradient(152deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.07) 52%, rgba(255, 255, 255, 0.045) 100%);
-  -webkit-backdrop-filter: blur(30px) saturate(175%);
-  backdrop-filter: blur(30px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 34px 68px -26px rgba(0, 0, 0, 0.92),
-    0 0 44px -22px color-mix(in srgb, var(--pick-glow) 55%, transparent);
-  transform: translateX(-352px);
-  transition: transform 0.4s var(--ease-out), border-color 0.3s ease, box-shadow 0.35s ease;
-  cursor: pointer;
+/* 点进歌词时的离场：其它卡片与控件先退场，只留下选中的那张封面交给转场层放大 */
+.picker.is-picking .picker-head,
+.picker.is-picking .picker-foot,
+.picker.is-picking .fan-arrow,
+.picker.is-picking .fan-ambient,
+.picker.is-picking .fan-card:not(.is-active) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }
-.pick-tile:hover {
-  transform: translateX(-352px) translateY(-4px);
-  border-color: color-mix(in srgb, var(--pick-glow-hi) 62%, #ffffff 16%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    0 38px 74px -26px rgba(0, 0, 0, 0.95),
-    0 0 60px -18px color-mix(in srgb, var(--pick-glow) 72%, transparent);
+.picker.is-picking .fan-card.is-active {
+  opacity: 0;
+  transition: opacity 0.14s ease 0.06s;
 }
-.pick-tile:active { transform: translateX(-352px) translateY(-1px) scale(0.985); }
-.pick-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pick-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  font-size: 0.68rem;
-  line-height: 1rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.74);
-  white-space: nowrap;
-}
-.pick-kicker > i {
-  width: 6px;
-  height: 6px;
-  margin-right: 2px;
-  border-radius: 50%;
-  background: var(--pick-glow-hi);
-  box-shadow: 0 0 10px var(--pick-glow);
-  flex: none;
-}
-.pick-kicker em { font-style: normal; font-weight: 700; color: #ffffff; font-variant-numeric: tabular-nums; }
-.pick-arrow {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--pick-glow) 20%, rgba(255, 255, 255, 0.08));
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  transition: transform 0.3s var(--ease-out), background 0.3s ease;
-}
-.pick-tile:hover .pick-arrow { transform: translateX(2px); background: color-mix(in srgb, var(--pick-glow) 42%, rgba(255, 255, 255, 0.06)); }
-.pick-title {
-  margin-top: 8px;
-  font-size: clamp(1.3rem, 1.8vw, 1.6rem);
-  line-height: 1.18;
-  font-weight: 750;
-  letter-spacing: -0.025em;
-  color: #ffffff;
-  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.42);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pick-title.is-long {
-  font-size: clamp(1rem, 1.25vw, 1.18rem);
-  letter-spacing: -0.015em;
-}
-.pick-artist {
-  margin-top: 4px;
-  font-size: 0.78rem;
-  line-height: 1.35;
-  color: rgba(255, 255, 255, 0.72);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pick-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 11px;
-  font-size: 0.7rem;
-  line-height: 1.3;
-  color: rgba(255, 255, 255, 0.76);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-.pick-dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.36); }
-.pick-seed {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px 2px 4px;
-  border-radius: var(--radius-pill);
-  background: rgba(0, 0, 0, 0.26);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-.pick-seed i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  flex: none;
-}
-.pick-seed code { font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.86); }
-.pick-go {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 11px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 0.76rem;
-  line-height: 1rem;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: #ffffff;
-}
-.pick-go svg { color: var(--pick-glow-hi); transition: transform 0.3s var(--ease-out); }
-.pick-tile:hover .pick-go svg { transform: translateX(3px); }
 
 .picker-foot {
   position: relative;
@@ -1138,6 +1011,49 @@ body.is-lyrics-view .main { z-index: 70; }
   color: rgba(255, 255, 255, 0.42);
 }
 .pick-count b { color: #ffffff; font-weight: 600; }
+
+/* 选歌台 → 歌词转场：把选中的封面固定到屏幕上放大铺满视口，换页后再淡出露出歌词舞台 */
+.pick-morph {
+  position: fixed;
+  z-index: 300;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: #0c100d;
+  background-image: var(--morph-cover);
+  background-size: cover;
+  background-position: center;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+    0 34px 90px -26px var(--morph-glow);
+  transform-origin: 0 0;
+  will-change: transform, opacity, border-radius;
+  transition:
+    transform 0.58s var(--ease-out),
+    border-radius 0.58s var(--ease-out),
+    opacity 0.5s ease;
+}
+.pick-morph::before {           /* 取色着色：与选中卡的 fan-tint 一致 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(158deg,
+    color-mix(in srgb, var(--morph-glow) 86%, transparent) 0%,
+    color-mix(in srgb, var(--morph-glow) 74%, transparent) 36%,
+    color-mix(in srgb, var(--morph-glow-deep) 88%, transparent) 100%);
+  opacity: 0.8;
+  transition: opacity 0.5s ease;
+}
+.pick-morph::after {            /* 玻璃高光 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(112deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 20%, transparent 44%, rgba(255, 255, 255, 0.08) 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0%, transparent 42%);
+  opacity: 0.62;
+}
+.pick-morph.is-expanding::before { opacity: 0.72; }
+.pick-morph.is-revealing { opacity: 0; }
 
 .picker-empty {
   max-width: 560px;
@@ -1443,6 +1359,13 @@ body.is-lyrics-view .main { z-index: 70; }
   color: var(--ly-ink);
 }
 .ly-stage.is-instrumental { --ly-ink: #f5f6ef; }
+/* 从选歌台进入：封面转场散开后，歌词舞台由虚焦放大落定 */
+body.is-lyrics-enter .ly-stage { animation: ly-stage-in 1s var(--ease-out) both; }
+@keyframes ly-stage-in {
+  0% { opacity: 0; transform: scale(1.055); filter: blur(14px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; filter: blur(0); }
+}
 
 /* 背景层 */
 .ly-ambient {
@@ -1954,7 +1877,11 @@ body.is-lyrics-view .main { z-index: 70; }
   border-radius: 3px;
   background: linear-gradient(180deg, var(--ly-glow-hi), var(--ly-glow) 45%, var(--ly-glow-deep));
   box-shadow: 0 0 20px color-mix(in srgb, var(--ly-glow) 75%, transparent);
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  transition: transform 0.7s var(--ease-out) 0.08s;
 }
+.ly-phrase.is-in .ly-rows::before { transform: scaleY(1); }
 .ly-row {
   display: block;
   font-weight: 800;
@@ -1969,9 +1896,24 @@ body.is-lyrics-view .main { z-index: 70; }
   transition:
     opacity 0.5s ease var(--d, 0s),
     transform 0.75s var(--ease-out) var(--d, 0s),
-    filter 0.55s ease var(--d, 0s);
+    filter 0.55s ease var(--d, 0s),
+    color 0.6s ease var(--d, 0s),
+    text-shadow 0.7s ease var(--d, 0s);
 }
-.ly-phrase.is-in .ly-row { opacity: 1; transform: none; filter: blur(0); }
+/* 首句等待态：时间未到，先以暗淡、轻虚焦的样子等在窗里（发光竖条也还没亮） */
+.ly-phrase.is-wait .ly-row {
+  opacity: 0.34;
+  transform: translateY(10px) scale(0.99);
+  filter: blur(2.2px);
+  text-shadow: none;
+}
+/* 到点高亮显现：抬亮、聚焦，并带出封面取色的发光字晕 */
+.ly-phrase.is-in .ly-row {
+  opacity: 1;
+  transform: none;
+  filter: blur(0);
+  text-shadow: 0 0 46px color-mix(in srgb, var(--ly-glow) 42%, transparent), 0 12px 44px rgba(0, 0, 0, 0.5);
+}
 
 /* AI 译文：当前句下方的玻璃字幕条 */
 .ly-phrase .ly-sub {
@@ -3237,17 +3179,6 @@ body.is-lyrics-view .main { z-index: 70; }
   .fan-arrow { top: 157px; width: 38px; height: 38px; }
   .fan-arrow--prev { left: 0; }
   .fan-arrow--next { right: 0; }
-  .pick-tile {
-    position: relative;
-    left: auto;
-    top: auto;
-    width: min(340px, 90%);
-    margin-top: -6px;
-    transform: none;
-    z-index: 160;
-  }
-  .pick-tile:hover { transform: translateY(-3px); }
-  .pick-tile:active { transform: translateY(-1px) scale(0.985); }
   .picker-foot { display: none; }
 }
 
@@ -3346,7 +3277,7 @@ body.is-lyrics-view .main { z-index: 70; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .topbar, .nav, .top-icon, .top-state, .playerbar, .fan-arrow, .pick-tile, .picker-search, .picker-upload {
+  .topbar, .nav, .top-icon, .top-state, .playerbar, .fan-arrow, .picker-search, .picker-upload {
     background: #0c110e;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -3366,7 +3297,7 @@ body.is-lyrics-view .main { z-index: 70; }
     --separator: rgba(255, 255, 255, 0.28);
   }
   .fan-card.is-active .fan-tint { opacity: 0.9; }
-  .ly-panel, .pick-tile, .ly-info { border-color: rgba(255, 255, 255, 0.32); }
+  .ly-panel, .ly-info { border-color: rgba(255, 255, 255, 0.32); }
 }
 
 .visually-hidden {
