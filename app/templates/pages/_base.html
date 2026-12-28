@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050706">
+  <meta name="description" content="一：本地桌面音乐播放器，随封面变化的莫奈配色 + 任意格式音乐上传 + 玻璃质感选歌台与动态歌词 + AI 翻译与歌曲分析（《数据科学与人工智能》结课作品）">
+  <title>{% block title %}一 · 本地音乐播放器{% endblock %}</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/css/desktop.css">
+  <link rel="stylesheet" href="/static/css/themes.css">
+</head>
+<body>
+{% from "partials/_icons.html" import icon %}
+{% set path = request.url.path if request is defined else '/' %}
+{% set ac = accent|default({}) %}
+<div class="app theme-{{ theme_slug|default('') }}"{% if ac %} style="--seed: {{ ac.seed }}; --accent: {{ ac.accent }}; --accent-text: {{ ac['accent-text'] }}; --accent-fill: {{ ac['accent-fill'] }}; --accent-on: {{ ac['accent-on'] }};"{% endif %}>
+  <header class="topbar" aria-label="主导航">
+    <a class="brand" href="/" aria-label="一 · 返回选歌台">
+      <span class="brand-word">一</span>
+      <span class="brand-sub">一首歌，一种颜色</span>
+    </a>
+
+    <nav class="nav" aria-label="站内导航">
+      <a class="nav-item" href="/"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon('home', 17) }}<span>选歌</span></a>
+      <a class="nav-item" href="/library"{% if path.startswith('/library') or path.startswith('/player') or path.startswith('/lyrics') %} aria-current="page"{% endif %}>{{ icon('library', 17) }}<span>资料库</span></a>
+      <a class="nav-item" href="/ai"{% if path.startswith('/ai') %} aria-current="page"{% endif %}>{{ icon('wave', 17) }}<span>歌曲分析</span></a>
+      <a class="nav-item" href="/report"{% if path.startswith('/report') %} aria-current="page"{% endif %}>{{ icon('report', 17) }}<span>听歌报告</span></a>
+    </nav>
+
+    <div class="top-actions">
+      <span class="top-state"><i aria-hidden="true"></i>本地 · 离线可用</span>
+      <a class="top-icon" href="/library" aria-label="上传音乐" title="上传音乐">{{ icon('upload', 18) }}</a>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <main class="main">
+      {% block screen %}{% endblock %}
+    </main>
+    {% include "partials/_playerbar.html" %}
+  </div>
+  {% block data %}{% endblock %}
+</div>
+
+<audio id="monet-audio" preload="auto"></audio>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

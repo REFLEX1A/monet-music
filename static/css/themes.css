@@ -1,0 +1,19 @@
+/* 自动生成：scripts/seed_demo.py → app.services.palette.themes_css（请勿手改） */
+
+.theme-wu-neng {
+  --seed: #B0AC8E;
+  --accent: #AC9F39;
+  --accent-text: #6D6424;
+  --accent-fill: #80762B;
+  --accent-on: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme-wu-neng {
+    --seed: #B0AC8E;
+    --accent: #D5CD90;
+    --accent-text: #D8D097;
+    --accent-fill: #807630;
+    --accent-on: #FFFFFF;
+  }
+}

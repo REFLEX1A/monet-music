@@ -1,0 +1,83 @@
+{
+  "wu-neng": {
+    "seed": {
+      "rgb": [
+        176,
+        172,
+        142
+      ],
+      "hex": "#B0AC8E",
+      "h": 52.9,
+      "s": 0.193,
+      "v": 0.69,
+      "popularity": 0.05
+    },
+    "light": {
+      "seed": "#B0AC8E",
+      "primary": "#998D33",
+      "on-primary": "#FFFFFF",
+      "primary-container": "#E9E7D7",
+      "on-primary-container": "#464220",
+      "secondary": "#82735E",
+      "secondary-container": "#EAE7E1",
+      "on-secondary-container": "#3F3727",
+      "tertiary": "#A6523F",
+      "tertiary-container": "#EBE2E0",
+      "on-tertiary-container": "#412A25",
+      "surface": "#FAF9F8",
+      "on-surface": "#242319",
+      "on-surface-variant": "#747158",
+      "surface-low": "#F6F5F1",
+      "surface-container": "#F0EFE8",
+      "surface-high": "#EBE9DD",
+      "surface-highest": "#E5E3D1",
+      "outline": "#BFBDB0",
+      "outline-variant": "#E0DFD7",
+      "grad-a": "#F4F2E6",
+      "grad-b": "#DFEAD1",
+      "grad-c": "#F6EFEA",
+      "shadow": "#6A632F",
+      "accent": "#AC9F39",
+      "accent-text": "#6D6424",
+      "accent-fill": "#80762B",
+      "accent-on": "#FFFFFF"
+    },
+    "dark": {
+      "seed": "#B0AC8E",
+      "primary": "#D8D097",
+      "on-primary": "#3B3716",
+      "primary-container": "#7E7430",
+      "on-primary-container": "#F4F2E6",
+      "secondary": "#C4BBAB",
+      "secondary-container": "#5F5745",
+      "on-secondary-container": "#F0EFEA",
+      "tertiary": "#D7ACA2",
+      "tertiary-container": "#674C46",
+      "on-tertiary-container": "#F0EBEA",
+      "surface": "#17160F",
+      "on-surface": "#F0EFEA",
+      "on-surface-variant": "#C2BFAE",
+      "surface-low": "#232115",
+      "surface-container": "#302E1C",
+      "surface-high": "#403C24",
+      "surface-highest": "#534E2D",
+      "outline": "#969273",
+      "outline-variant": "#5F5C45",
+      "grad-a": "#4D4823",
+      "grad-b": "#223116",
+      "grad-c": "#231910",
+      "shadow": "#000000",
+      "accent": "#D5CD90",
+      "accent-text": "#D8D097",
+      "accent-fill": "#807630",
+      "accent-on": "#FFFFFF"
+    },
+    "swatches": [
+      "#998D33",
+      "#A6523F",
+      "#82735E",
+      "#E5E3D1",
+      "#D8D097"
+    ]
+  }
+}

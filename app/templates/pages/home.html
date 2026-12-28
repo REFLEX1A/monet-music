@@ -1,0 +1,6 @@
+{% extends "pages/_base.html" %}
+{% block title %}现在就听 · 一{% endblock %}
+{% block screen %}{% include "screens/_home.html" %}{% endblock %}
+{% block data %}
+<script type="application/json" id="monet-data">{"page": "home", "nowPlaying": {{ now_playing|tojson }}, "nextUrl": {{ next_url|tojson }}}</script>
+{% endblock %}
