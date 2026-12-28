@@ -38,18 +38,18 @@
 
 .theme-imp-9f31f6ef {
   --seed: #141611;
-  --accent: #7EAC39;
-  --accent-text: #506D24;
-  --accent-fill: #5D7E2A;
+  --accent: #292B27;
+  --accent-text: #2E302C;
+  --accent-fill: #343630;
   --accent-on: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
   .theme-imp-9f31f6ef {
     --seed: #141611;
-    --accent: #B9D590;
-    --accent-text: #BED897;
-    --accent-fill: #5F7E30;
+    --accent: #E1E2DF;
+    --accent-text: #E1E2DF;
+    --accent-fill: #4D5049;
     --accent-on: #FFFFFF;
   }
 }

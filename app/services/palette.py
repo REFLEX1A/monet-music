@@ -5,7 +5,8 @@
 
 设计取舍（可在文档中说明）：
 - 用 Pillow 的中位切分量化（median cut）做颜色聚类，无需 numpy / sklearn；
-- 选色公式综合「饱和度 × 像素占比 × 明度适中性」，避免抽到黑/白/灰；
+- 选色公式综合「饱和度 × 像素占比 × 明度适中性」，避免抽到灰白；
+- 近黑 / 近灰的封面判为中性色（如《Dark》），不旋转色相、不拉高饱和，直接沿用黑灰白配色；
 - 色调生成用 HSL 近似 Material You 的 tonal palette，语义变量命名保持一致。
 """
 from __future__ import annotations
@@ -46,6 +47,28 @@ def contrast_ratio(fg: str, bg: str) -> float:
     return round((a + 0.05) / (b + 0.05), 2)
 
 
+# 中性判定阈值：通道极差 < 5%（≈13/255）或明度 < 10%（近黑）时，肉眼看到的是黑/灰，
+# HSV 里的色相与饱和度来自量化噪声，不能当作真实色相使用。
+_NEUTRAL_CHROMA = 0.05
+_NEUTRAL_VALUE = 0.10
+
+
+def is_neutral_seed(seed: dict) -> bool:
+    """种子色是否近似无彩（黑 / 灰）。
+
+    极暗或极灰的颜色在 HSV 里仍会算出不小的饱和度与任意色相（如《Dark》封面的
+    #141611：s=0.23、h=84°）；若照常 +38° 并拉高饱和，会凭空造出荧光绿。
+    这类封面按中性色处理，界面沿用黑灰白。
+    """
+    if "neutral" in seed:
+        return bool(seed["neutral"])
+    rgb = seed.get("rgb")
+    if rgb:
+        chroma = (max(rgb) - min(rgb)) / 255
+        return chroma < _NEUTRAL_CHROMA or seed.get("v", 1.0) < _NEUTRAL_VALUE
+    return seed.get("s", 1.0) < _NEUTRAL_CHROMA or seed.get("v", 1.0) < _NEUTRAL_VALUE
+
+
 def _fit_contrast(h: float, s: float, light_start: float, *, against: str, minimum: float, darker: bool) -> str:
     """从给定明度出发逐步调暗/调亮，直到与底色达到目标对比度（WCAG 2.1 AA 文本 4.5:1）。"""
     level = light_start
@@ -79,7 +102,12 @@ def extract_seed(cover_path: str | Path) -> dict:
         scored.append((score, h * 360, s, v, (r, g, b), pop))
     scored.sort(key=lambda item: item[0], reverse=True)
     _, h, s, v, (r, g, b), pop = scored[0]
-    return {"rgb": [r, g, b], "hex": _hex(r, g, b), "h": round(h, 1), "s": round(s, 3), "v": round(v, 3), "popularity": round(pop, 3)}
+    chroma = (max(r, g, b) - min(r, g, b)) / 255
+    neutral = chroma < _NEUTRAL_CHROMA or v < _NEUTRAL_VALUE
+    return {
+        "rgb": [r, g, b], "hex": _hex(r, g, b), "h": round(h, 1), "s": round(s, 3), "v": round(v, 3),
+        "popularity": round(pop, 3), "chroma": round(chroma, 3), "neutral": neutral,
+    }
 
 
 # accent-text 的最坏情况底色：--fill-2 叠在页面/卡片底上（选中导航项、胶囊标签、MP3 强调标签都用它做底）
@@ -87,8 +115,51 @@ _LIGHT_TINT = "#E3E3E9"  # rgba(120, 120, 128, 0.12) over #F2F2F7
 _DARK_TINT = "#323234"   # rgba(120, 120, 128, 0.24) over #1C1C1E
 
 
+def _mono_scheme(seed: dict, dark: bool) -> dict[str, str]:
+    """中性（黑 / 灰）封面的配色：只保留极弱的色偏，不拉高饱和度，也不旋转色相。"""
+    h = seed["h"]
+    mono = lambda l, s=0.04: hsl_hex(h, s, l)  # noqa: E731
+    if not dark:
+        return {
+            "seed": seed["hex"],
+            "primary": mono(0.16), "on-primary": "#FFFFFF",
+            "primary-container": mono(0.88), "on-primary-container": mono(0.16),
+            "secondary": mono(0.34), "secondary-container": mono(0.90), "on-secondary-container": mono(0.18),
+            "tertiary": mono(0.28), "tertiary-container": mono(0.91), "on-tertiary-container": mono(0.16),
+            "surface": mono(0.975, 0.02), "on-surface": mono(0.12, 0.03), "on-surface-variant": mono(0.40, 0.03),
+            "surface-low": mono(0.955, 0.03), "surface-container": mono(0.925, 0.03),
+            "surface-high": mono(0.895, 0.03), "surface-highest": mono(0.86, 0.03),
+            "outline": mono(0.72, 0.03), "outline-variant": mono(0.86, 0.03),
+            "grad-a": mono(0.93), "grad-b": mono(0.87), "grad-c": mono(0.94), "shadow": mono(0.20),
+            # 亮色界面用近黑做强调色（墨色按钮 / 选中态），对比度同样按 WCAG AA 拟合
+            "accent": mono(0.16, 0.05),
+            "accent-text": _fit_contrast(h, 0.05, 0.18, against=_LIGHT_TINT, minimum=4.6, darker=True),
+            "accent-fill": _fit_contrast(h, 0.05, 0.20, against="#FFFFFF", minimum=4.6, darker=True),
+            "accent-on": "#FFFFFF",
+        }
+    return {
+        "seed": seed["hex"],
+        "primary": mono(0.90), "on-primary": mono(0.14),
+        "primary-container": mono(0.30), "on-primary-container": mono(0.93),
+        "secondary": mono(0.80), "secondary-container": mono(0.28), "on-secondary-container": mono(0.92),
+        "tertiary": mono(0.72), "tertiary-container": mono(0.30), "on-tertiary-container": mono(0.92),
+        "surface": mono(0.075, 0.02), "on-surface": mono(0.93, 0.02), "on-surface-variant": mono(0.72, 0.03),
+        "surface-low": mono(0.11, 0.03), "surface-container": mono(0.15, 0.03),
+        "surface-high": mono(0.195, 0.03), "surface-highest": mono(0.25, 0.03),
+        "outline": mono(0.52, 0.03), "outline-variant": mono(0.32, 0.03),
+        "grad-a": mono(0.20), "grad-b": mono(0.14), "grad-c": mono(0.10), "shadow": "#000000",
+        # 暗色界面用柔和的灰白做强调色，像黑胶封面的烫银字
+        "accent": mono(0.88, 0.05),
+        "accent-text": _fit_contrast(h, 0.05, 0.88, against=_DARK_TINT, minimum=4.6, darker=False),
+        "accent-fill": _fit_contrast(h, 0.05, 0.30, against="#FFFFFF", minimum=4.6, darker=True),
+        "accent-on": "#FFFFFF",
+    }
+
+
 def build_scheme(seed: dict, dark: bool = False) -> dict[str, str]:
     """由种子色生成一套色调方案（语义变量）。"""
+    if is_neutral_seed(seed):
+        return _mono_scheme(seed, dark)
     h = seed["h"]
     s = max(seed["s"], 0.38)
     if not dark:
@@ -171,9 +242,30 @@ def stage_scheme(seed: dict) -> dict[str, str]:
     - 画布：种子色低饱和压暗（深色舞台，歌词始终保持浅色，不随系统明暗切换）；
     - 水彩色块：种子色相 +38° 的邻近色（《無能》偏橄榄 → 嫩绿，红橙封面 → 暖金）；
     - 涂鸦线条 / 网点：种子色相 -40° / -32° 的互补色（《無能》→ 暖棕，红橙封面 → 玫瑰粉）；
-    - 粉笔字：种子色相微染的米白。
+    - 粉笔字：种子色相微染的米白；
+    - 中性（黑 / 灰）封面：炭黑底 + 灰白水彩，不生成彩色色块。
     """
     h = seed["h"]
+    if is_neutral_seed(seed):
+        # 中性封面：舞台用炭黑底 + 灰白水彩，不生成彩色色块
+        return {
+            "ink": hsl_hex(h, 0.02, 0.95),
+            "chalk": hsl_hex(h, 0.02, 0.94),
+            "line": hsl_hex(h, 0.03, 0.55),
+            "dot": hsl_hex(h, 0.03, 0.70),
+            "page-bg": hsl_hex(h, 0.03, 0.13),
+            "bg-core": hsl_hex(h, 0.03, 0.20),
+            "bg-mid": hsl_hex(h, 0.03, 0.16),
+            "bg-deep": hsl_hex(h, 0.03, 0.13),
+            "bg-top": hsl_hex(h, 0.03, 0.18),
+            "bg-mid2": hsl_hex(h, 0.03, 0.14),
+            "bg-bottom": hsl_hex(h, 0.03, 0.11),
+            "blob-hi": hsl_hex(h, 0.03, 0.91),
+            "blob": hsl_hex(h, 0.04, 0.78),
+            "blob-mid": hsl_hex(h, 0.04, 0.72),
+            "blob-deep": hsl_hex(h, 0.04, 0.64),
+            "blob-shade": hsl_hex(h, 0.04, 0.56),
+        }
     blob_h = (h + 38) % 360
     return {
         "ink": hsl_hex(h, 0.38, 0.95),
@@ -201,8 +293,21 @@ def glass_scheme(seed: dict) -> dict[str, str]:
     取种子色相 +38° 的邻近色作为玻璃高光色相（与 stage 的水彩色块同源），
     饱和度和明度拉高，用于黑底上的辉光、选中卡片着色与玻璃边缘；另给一组
     低饱和的雾面与墨色，保证白色 / 深色文字都落在深色玻璃上时对比度充足。
+    中性（黑 / 灰）封面不生成彩色辉光，改用灰白发光与炭灰雾面。
     """
     h = seed["h"]
+    if is_neutral_seed(seed):
+        # 中性封面：黑底上用灰白辉光，不产生绿色 / 彩色光晕
+        return {
+            "glow": hsl_hex(h, 0.04, 0.86),
+            "glow-hi": hsl_hex(h, 0.03, 0.94),
+            "glow-deep": hsl_hex(h, 0.05, 0.46),
+            "glow-soft": hsl_hex(h, 0.04, 0.64),
+            "tint": hsl_hex(h, 0.04, 0.14),
+            "edge": hsl_hex(h, 0.04, 0.74),
+            "ink": hsl_hex(h, 0.02, 0.96),
+            "mist": hsl_hex(h, 0.03, 0.60),
+        }
     gh = (h + 38) % 360
     return {
         "glow": hsl_hex(gh, 0.76, 0.52),

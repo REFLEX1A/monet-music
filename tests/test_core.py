@@ -27,7 +27,7 @@ LIGHT_BG, DARK_BG = "#F2F2F7", "#1C1C1E"  # 与 desktop.css 的 --bg-grouped 一
 COVER = "wu-neng.jpg"
 
 
-def test_palette_extracts_seed_and_schemes():
+def test_palette_extracts_seed_and_schemes(tmp_path):
     res = palette.build_palette(config.COVER_DIR / COVER)
     assert res["seed"]["hex"].startswith("#") and len(res["seed"]["hex"]) == 7
     assert {"light", "dark"} <= set(res)
@@ -37,6 +37,25 @@ def test_palette_extracts_seed_and_schemes():
     assert 30 <= res["seed"]["h"] <= 90
     assert res["light"]["primary"] != res["dark"]["primary"]
     assert res["light"]["accent"] != res["dark"]["accent"]
+
+    # 近黑封面（如《Dark》#141611）：不能把量化噪声当色相去 +38° 造绿，应落到黑灰白
+    from PIL import Image
+
+    black = tmp_path / "black.jpg"
+    Image.new("RGB", (600, 600), (20, 22, 17)).save(black)
+    dark = palette.build_palette(black)
+    assert dark["seed"]["neutral"] is True and dark["seed"]["chroma"] < 0.05
+    for key in ("glow", "glow-hi", "glow-deep", "glow-soft", "edge"):
+        rgb = [int(dark["glass"][key][i:i + 2], 16) for i in (1, 3, 5)]
+        assert max(rgb) - min(rgb) <= 12  # 灰白，不再带绿色
+    assert palette.luminance(dark["light"]["accent"]) < 0.06  # 亮色主题用近黑强调
+    assert palette.luminance(dark["dark"]["accent"]) > 0.55  # 暗色主题用灰白强调
+    for mode, bg in (("light", LIGHT_BG), ("dark", DARK_BG)):
+        scheme = dark[mode]
+        assert contrast_ratio(scheme["accent-text"], bg) >= 4.5
+        assert contrast_ratio("#FFFFFF", scheme["accent-fill"]) >= 4.5
+        assert contrast_ratio(scheme["on-surface"], scheme["surface"]) >= 4.5
+    assert contrast_ratio(dark["glass"]["ink"], "#050706") >= 7
 
 
 def test_palette_accent_meets_wcag_contrast():
