@@ -17,3 +17,39 @@
     --accent-on: #FFFFFF;
   }
 }
+
+.theme-imp-20984bf5 {
+  --seed: #8F221C;
+  --accent: #C32B22;
+  --accent-text: #B62820;
+  --accent-fill: #AD261F;
+  --accent-on: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme-imp-20984bf5 {
+    --seed: #8F221C;
+    --accent: #E7847E;
+    --accent-text: #E88C87;
+    --accent-fill: #BE342D;
+    --accent-on: #FFFFFF;
+  }
+}
+
+.theme-imp-9f31f6ef {
+  --seed: #141611;
+  --accent: #7EAC39;
+  --accent-text: #506D24;
+  --accent-fill: #5D7E2A;
+  --accent-on: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme-imp-9f31f6ef {
+    --seed: #141611;
+    --accent: #B9D590;
+    --accent-text: #BED897;
+    --accent-fill: #5F7E30;
+    --accent-on: #FFFFFF;
+  }
+}
