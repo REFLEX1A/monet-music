@@ -38,6 +38,10 @@ def test_palette_extracts_seed_and_schemes(tmp_path):
     assert res["light"]["primary"] != res["dark"]["primary"]
     assert res["light"]["accent"] != res["dark"]["accent"]
 
+    # 有色封面（《無能》橄榄 #B0AC8E）：判为有色，发光色相 = 种子 +38°
+    assert res["seed"]["neutral"] is False and res["seed"]["chroma"] >= 0.05
+    assert _hue_gap(_hex_hue(res["glass"]["glow"]), (res["seed"]["h"] + 38) % 360) < 2.5
+
     # 近黑封面（如《Dark》#141611）：不能把量化噪声当色相去 +38° 造绿，应落到黑灰白
     from PIL import Image
 
@@ -56,6 +60,22 @@ def test_palette_extracts_seed_and_schemes(tmp_path):
         assert contrast_ratio("#FFFFFF", scheme["accent-fill"]) >= 4.5
         assert contrast_ratio(scheme["on-surface"], scheme["surface"]) >= 4.5
     assert contrast_ratio(dark["glass"]["ink"], "#050706") >= 7
+
+    # 合成红色封面（类似《Flower Dance》#8F221C）：有色封面仍走 +38°，发光为暖金而非灰白
+    red = tmp_path / "red.jpg"
+    Image.new("RGB", (600, 600), (143, 34, 28)).save(red)
+    warm = palette.build_palette(red)
+    assert warm["seed"]["neutral"] is False
+    assert _hue_gap(_hex_hue(warm["glass"]["glow"]), (warm["seed"]["h"] + 38) % 360) < 2.5
+
+    # 合成中性灰封面（通道极差 0）：同样走中性分支，不造出彩色发光
+    gray = tmp_path / "gray.jpg"
+    Image.new("RGB", (600, 600), (128, 128, 128)).save(gray)
+    gray_pal = palette.build_palette(gray)
+    assert gray_pal["seed"]["neutral"] is True
+    for key in ("glow", "glow-hi"):
+        rgb = [int(gray_pal["glass"][key][i:i + 2], 16) for i in (1, 3, 5)]
+        assert max(rgb) - min(rgb) <= 12
 
 
 def test_palette_accent_meets_wcag_contrast():
